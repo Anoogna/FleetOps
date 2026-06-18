@@ -1,0 +1,592 @@
+// prisma/schema.prisma
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============ ENUMS ============
+enum UserRole {
+  ADMIN
+  MANUFACTURER
+  WAREHOUSE_MANAGER
+  DRIVER
+  CUSTOMER
+  FLEET_MANAGER
+}
+
+enum ShipmentStatus {
+  PENDING
+  ASSIGNED
+  AT_WAREHOUSE
+  IN_TRANSIT
+  ARRIVING
+  DELIVERED
+  CANCELLED
+  DELAYED
+}
+
+enum VehicleStatus {
+  AVAILABLE
+  ASSIGNED
+  AT_WAREHOUSE
+  IN_TRANSIT
+  DELAYED
+  DELIVERED
+  MAINTENANCE
+}
+
+enum NotificationChannel {
+  IN_APP
+  EMAIL
+  SMS
+  PUSH
+}
+
+// ============ CORE ENTITIES ============
+
+model User {
+  id            String   @id @default(cuid())
+  email         String   @unique
+  phone         String?
+  passwordHash  String
+  fullName      String
+  role          UserRole
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  driver        Driver?
+  warehouseStaff WarehouseStaff?
+  notifications Notification[]
+  auditLogs     AuditLog[]
+  conversationMessages ConversationMessage[]
+}
+
+model Organization {
+  id            String   @id @default(cuid())
+  name          String
+  type          String   // "MANUFACTURER" | "WAREHOUSE" | "LOGISTICS"
+  contactEmail  String
+  contactPhone  String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  manufacturers Manufacturer[]
+  warehouses    Warehouse[]
+  customers     Customer[]
+}
+
+// ============ INVENTORY & WAREHOUSING ============
+
+model Manufacturer {
+  id              String   @id @default(cuid())
+  organizationId  String
+  code            String
+  name            String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  organization    Organization @relation(fields: [organizationId], references: [id])
+  inventoryItems  InventoryItem[]
+  orders          Order[]
+
+  @@index([organizationId])
+}
+
+model Warehouse {
+  id                  String   @id @default(cuid())
+  organizationId      String
+  name                String
+  address             String
+  city                String
+  state               String
+  country             String
+  latitude            Float
+  longitude           Float
+  geofenceRadiusM     Int      @default(500)
+  isActive            Boolean  @default(true)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  organization        Organization @relation(fields: [organizationId], references: [id])
+  staff               WarehouseStaff[]
+  inventoryItems      InventoryItem[]
+  originShipments     Shipment[] @relation("OriginWarehouse")
+  incomingShipments   Shipment[] @relation("DestinationWarehouse")
+
+  @@index([organizationId])
+}
+
+model WarehouseStaff {
+  id          String   @id @default(cuid())
+  warehouseId String
+  userId      String   @unique
+  staffRole   String   // "LOADER" | "SORTER" | "MANAGER"
+  createdAt   DateTime @default(now())
+
+  warehouse   Warehouse @relation(fields: [warehouseId], references: [id])
+  user        User      @relation(fields: [userId], references: [id])
+
+  @@index([warehouseId])
+}
+
+model InventoryItem {
+  id              String   @id @default(cuid())
+  manufacturerId  String
+  warehouseId     String?
+  sku             String
+  name            String
+  description     String?
+  quantityAvailable Int
+  unitOfMeasure   String   // "KG" | "UNIT" | "LITER"
+  latitude        Float?
+  longitude       Float?
+  status          String   // "AVAILABLE" | "RESERVED" | "DAMAGED"
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  manufacturer    Manufacturer @relation(fields: [manufacturerId], references: [id])
+  warehouse       Warehouse?   @relation(fields: [warehouseId], references: [id])
+  orderItems      OrderItem[]
+  shipmentItems   ShipmentItem[]
+
+  @@index([manufacturerId])
+  @@index([warehouseId])
+}
+
+// ============ CUSTOMERS & ORDERS ============
+
+model Customer {
+  id              String   @id @default(cuid())
+  organizationId  String?
+  userId          String?  @unique
+  name            String
+  phone           String?
+  email           String?
+  address         String
+  city            String
+  state           String
+  country         String
+  latitude        Float
+  longitude       Float
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  organization    Organization? @relation(fields: [organizationId], references: [id])
+  user            User?          @relation(fields: [userId], references: [id])
+  orders          Order[]
+  shipments       Shipment[]
+
+  @@index([organizationId])
+}
+
+model Order {
+  id                  String   @id @default(cuid())
+  orderNumber         String   @unique
+  manufacturerId      String
+  customerId          String
+  status              String   // "PENDING" | "CONFIRMED" | "DISPATCHED" | "DELIVERED"
+  priority            String   // "LOW" | "MEDIUM" | "HIGH" | "URGENT"
+  requestedDeliveryDate DateTime
+  createdBy           String
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  manufacturer        Manufacturer @relation(fields: [manufacturerId], references: [id])
+  customer            Customer     @relation(fields: [customerId], references: [id])
+  orderItems          OrderItem[]
+  shipments           Shipment[]
+
+  @@index([manufacturerId])
+  @@index([customerId])
+}
+
+model OrderItem {
+  id              String   @id @default(cuid())
+  orderId         String
+  inventoryItemId String
+  quantity        Int
+  unitPrice       Float
+  createdAt       DateTime @default(now())
+
+  order           Order        @relation(fields: [orderId], references: [id])
+  inventoryItem   InventoryItem @relation(fields: [inventoryItemId], references: [id])
+
+  @@index([orderId])
+}
+
+// ============ SHIPMENTS & LIFECYCLE ============
+
+model Shipment {
+  id                    String   @id @default(cuid())
+  shipmentNumber        String   @unique
+  orderId               String?
+  originWarehouseId     String
+  destinationCustomerId String
+  assignedDriverId      String?
+  assignedVehicleId     String?
+  status                ShipmentStatus @default(PENDING)
+  dispatchType          String   // "AUTO" | "MANUAL"
+  plannedPickupTime     DateTime?
+  plannedDeliveryTime   DateTime?
+  actualPickupTime      DateTime?
+  actualDeliveryTime    DateTime?
+  eta                   DateTime?
+  priority              String   @default("MEDIUM")
+  createdBy             String?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  order                 Order?           @relation(fields: [orderId], references: [id])
+  originWarehouse       Warehouse        @relation("OriginWarehouse", fields: [originWarehouseId], references: [id])
+  destinationCustomer   Customer         @relation(fields: [destinationCustomerId], references: [id])
+  assignedDriver        Driver?          @relation(fields: [assignedDriverId], references: [id])
+  assignedVehicle       Vehicle?         @relation(fields: [assignedVehicleId], references: [id])
+  shipmentItems         ShipmentItem[]
+  shipmentEvents        ShipmentEvent[]
+  shipmentRoutes        ShipmentRoute[]
+  notifications         Notification[]
+  vehicleLocations      VehicleLocation[]
+
+  @@index([status])
+  @@index([assignedDriverId])
+  @@index([assignedVehicleId])
+  @@index([eta])
+}
+
+model ShipmentItem {
+  id              String   @id @default(cuid())
+  shipmentId      String
+  inventoryItemId String
+  quantity        Int
+  createdAt       DateTime @default(now())
+
+  shipment        Shipment      @relation(fields: [shipmentId], references: [id])
+  inventoryItem   InventoryItem @relation(fields: [inventoryItemId], references: [id])
+
+  @@index([shipmentId])
+}
+
+model ShipmentEvent {
+  id              String   @id @default(cuid())
+  shipmentId      String
+  eventType       String   // ORDER_CREATED, DRIVER_ASSIGNED, DRIVER_REACHED_WAREHOUSE, SHIPMENT_LOADED, OUT_FOR_DELIVERY, ARRIVING_SOON, DELIVERED, TRAFFIC_DELAY, GATE_ENTRY, GATE_EXIT
+  eventSource     String   // "SYSTEM" | "DRIVER" | "WAREHOUSE" | "SIMULATION"
+  eventPayload    Json?
+  latitude        Float?
+  longitude       Float?
+  occurredAt      DateTime @default(now())
+  createdBy       String?
+  createdAt       DateTime @default(now())
+
+  shipment        Shipment @relation(fields: [shipmentId], references: [id])
+
+  @@index([shipmentId])
+  @@index([occurredAt])
+}
+
+model ShipmentRoute {
+  id              String   @id @default(cuid())
+  shipmentId      String
+  routeProvider   String   // "OPENROUTESERVICE"
+  routeGeometry   Json?    // GeoJSON LineString
+  distanceKm      Float?
+  durationMinutes Int?
+  createdAt       DateTime @default(now())
+
+  shipment        Shipment @relation(fields: [shipmentId], references: [id])
+
+  @@index([shipmentId])
+}
+
+// ============ FLEET & DRIVERS ============
+
+model Driver {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  licenseNumber   String   @unique
+  phone           String?
+  status          VehicleStatus @default(AVAILABLE)
+  currentLatitude Float?
+  currentLongitude Float?
+  lastSeenAt      DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user            User       @relation(fields: [userId], references: [id])
+  shipments       Shipment[]
+  vehicleAssignments VehicleAssignment[]
+  driverShifts    DriverShift[]
+  vehicleLocations VehicleLocation[]
+
+  @@index([status])
+}
+
+model Vehicle {
+  id              String   @id @default(cuid())
+  vehicleNumber   String   @unique
+  registrationNumber String @unique
+  type            String   // "TRUCK" | "BIKE" | "VAN" | "CAR"
+  capacityWeight  Float?   // kg
+  capacityVolume  Float?   // cubic meters
+  status          VehicleStatus @default(AVAILABLE)
+  currentLatitude Float?
+  currentLongitude Float?
+  lastSeenAt      DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  shipments       Shipment[]
+  vehicleAssignments VehicleAssignment[]
+  vehicleLocations VehicleLocation[]
+  geofenceEvents  GeofenceEvent[]
+
+  @@index([status])
+}
+
+model VehicleAssignment {
+  id              String   @id @default(cuid())
+  vehicleId       String
+  driverId        String
+  shipmentId      String?
+  assignmentStatus String // "ACTIVE" | "COMPLETED" | "CANCELLED"
+  assignedAt      DateTime @default(now())
+  unassignedAt    DateTime?
+  assignedBy      String?
+  createdAt       DateTime @default(now())
+
+  vehicle         Vehicle @relation(fields: [vehicleId], references: [id])
+  driver          Driver  @relation(fields: [driverId], references: [id])
+
+  @@index([vehicleId])
+  @@index([driverId])
+}
+
+model DriverShift {
+  id              String   @id @default(cuid())
+  driverId        String
+  shiftStart      DateTime
+  shiftEnd        DateTime
+  shiftStatus     String   // "SCHEDULED" | "ACTIVE" | "COMPLETED" | "CANCELLED"
+  createdAt       DateTime @default(now())
+
+  driver          Driver @relation(fields: [driverId], references: [id])
+
+  @@index([driverId])
+}
+
+// ============ TRACKING & GEOFENCING ============
+
+model VehicleLocation {
+  id              String   @id @default(cuid())
+  vehicleId       String
+  driverId        String?
+  shipmentId      String?
+  latitude        Float
+  longitude       Float
+  speedKmph       Float?
+  heading         Float?
+  accuracyMeters  Float?
+  recordedAt      DateTime @default(now())
+
+  vehicle         Vehicle    @relation(fields: [vehicleId], references: [id])
+  driver          Driver?    @relation(fields: [driverId], references: [id])
+  shipment        Shipment?  @relation(fields: [shipmentId], references: [id])
+
+  @@index([vehicleId])
+  @@index([recordedAt])
+  @@index([shipmentId])
+}
+
+model Geofence {
+  id              String   @id @default(cuid())
+  entityType      String   // "WAREHOUSE" | "CUSTOMER"
+  entityId        String
+  name            String
+  centerLatitude  Float
+  centerLongitude Float
+  radiusMeters    Int
+  geofenceType    String   // "ENTRY" | "EXIT" | "DWELL"
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+
+  geofenceEvents  GeofenceEvent[]
+
+  @@index([entityId])
+}
+
+model GeofenceEvent {
+  id              String   @id @default(cuid())
+  geofenceId      String
+  vehicleId       String
+  shipmentId      String?
+  eventType       String   // "GATE_ENTRY" | "GATE_EXIT"
+  enteredAt       DateTime @default(now())
+  exitedAt        DateTime?
+  rawPayload      Json?
+  createdAt       DateTime @default(now())
+
+  geofence        Geofence @relation(fields: [geofenceId], references: [id])
+  vehicle         Vehicle  @relation(fields: [vehicleId], references: [id])
+
+  @@index([vehicleId])
+  @@index([enteredAt])
+}
+
+// ============ NOTIFICATIONS ============
+
+model NotificationTemplate {
+  id              String   @id @default(cuid())
+  eventType       String   // ORDER_CREATED, DRIVER_ASSIGNED, etc.
+  channel         NotificationChannel
+  templateKey     String
+  bodyTemplate    String
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+
+  @@unique([eventType, channel])
+}
+
+model Notification {
+  id              String   @id @default(cuid())
+  eventType       String
+  recipientType   String   // "CUSTOMER" | "DRIVER" | "WAREHOUSE" | "FLEET_MANAGER"
+  recipientId     String
+  shipmentId      String?
+  channel         NotificationChannel
+  title           String
+  body            String
+  status          String   // "SENT" | "DELIVERED" | "FAILED" | "PENDING"
+  metadata        Json?
+  sentAt          DateTime?
+  deliveredAt     DateTime?
+  readAt          DateTime?
+  createdAt       DateTime @default(now())
+
+  user            User?        @relation(fields: [recipientId], references: [id])
+  shipment        Shipment?    @relation(fields: [shipmentId], references: [id])
+  deliveries      NotificationDelivery[]
+
+  @@index([recipientId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model NotificationDelivery {
+  id              String   @id @default(cuid())
+  notificationId  String
+  provider        String   // "TWILIO" | "SENDGRID" | "FIREBASE"
+  providerMessageId String?
+  deliveryStatus  String
+  responsePayload Json?
+  createdAt       DateTime @default(now())
+
+  notification    Notification @relation(fields: [notificationId], references: [id])
+
+  @@index([notificationId])
+}
+
+// ============ AI & CONVERSATIONS ============
+
+model Conversation {
+  id              String   @id @default(cuid())
+  userId          String
+  roleContext     String   // "CUSTOMER" | "FLEET_MANAGER" | "DRIVER" | "WAREHOUSE"
+  channel         String   // "WEB" | "VOICE" | "SMS"
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  messages        ConversationMessage[]
+
+  @@index([userId])
+}
+
+model ConversationMessage {
+  id              String   @id @default(cuid())
+  conversationId  String
+  userId          String
+  senderType      String   // "USER" | "ASSISTANT"
+  messageText     String
+  structuredIntent Json?
+  createdAt       DateTime @default(now())
+
+  conversation    Conversation @relation(fields: [conversationId], references: [id])
+  user            User         @relation(fields: [userId], references: [id])
+  toolCalls       AIToolCall[]
+
+  @@index([conversationId])
+}
+
+model AIToolCall {
+  id              String   @id @default(cuid())
+  messageId       String
+  toolName        String   // getShipmentStatus, getShipmentETA, etc.
+  inputPayload    Json
+  outputPayload   Json?
+  status          String   // "PENDING" | "SUCCESS" | "FAILED"
+  createdAt       DateTime @default(now())
+
+  message         ConversationMessage @relation(fields: [messageId], references: [id])
+
+  @@index([messageId])
+}
+
+model VoiceCommand {
+  id              String   @id @default(cuid())
+  userId          String
+  sourceRole      String   // DRIVER | WAREHOUSE
+  rawAudioUrl     String?
+  transcriptionText String?
+  parsedAction    String?
+  structuredPayload Json?
+  createdAt       DateTime @default(now())
+}
+
+// ============ SIMULATION & AUDIT ============
+
+model SimulationRun {
+  id              String   @id @default(cuid())
+  scenarioName    String
+  status          String   // "CREATED" | "RUNNING" | "PAUSED" | "COMPLETED"
+  startedAt       DateTime?
+  endedAt         DateTime?
+  config          Json?
+  createdAt       DateTime @default(now())
+
+  events          SimulationEvent[]
+}
+
+model SimulationEvent {
+  id              String   @id @default(cuid())
+  simulationRunId String
+  entityType      String   // SHIPMENT | VEHICLE | DRIVER
+  entityId        String
+  eventType       String   // MOVED | DELAYED | STATUS_CHANGED
+  payload         Json?
+  createdAt       DateTime @default(now())
+
+  simulationRun   SimulationRun @relation(fields: [simulationRunId], references: [id])
+
+  @@index([simulationRunId])
+}
+
+model AuditLog {
+  id              String   @id @default(cuid())
+  actorUserId     String
+  action          String
+  entityType      String
+  entityId        String
+  beforeState     Json?
+  afterState      Json?
+  ipAddress       String?
+  createdAt       DateTime @default(now())
+
+  actor           User @relation(fields: [actorUserId], references: [id])
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
