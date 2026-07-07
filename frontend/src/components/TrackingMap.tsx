@@ -41,7 +41,7 @@ export const TrackingMap: React.FC<TrackingMapProps> = ({
 }) => {
   const { location, locations } = useVehicleTracking(vehicleId || '');
   const [route, setRoute] = useState<[number, number][]>([]);
-
+  console.log('Tracking vehicle:', vehicleId);
   useEffect(() => {
     if (locations.length > 0) {
       setRoute(locations.map((loc) => [loc.latitude, loc.longitude]));

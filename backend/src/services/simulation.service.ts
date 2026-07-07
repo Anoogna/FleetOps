@@ -52,6 +52,7 @@ export class SimulationEngine {
           assignedVehicle: true,
           assignedDriver: true,
           destinationCustomer: true,
+          originWarehouse: true,
           shipmentRoutes: true,
         },
       });
@@ -74,14 +75,15 @@ export class SimulationEngine {
       this.activeSimulations.set(simulationKey, {
         progress: 0,
         delayMinutes: 0,
+        etaDelayAppliedMinutes: 0,
         routeStartTime: Date.now(),
       });
     }
 
     const sim = this.activeSimulations.get(simulationKey);
 
-    // Advance progress
-    sim.progress += 5; // 5 km per tick (simulated)
+    // Advance progress and clamp to completion bounds.
+    sim.progress = Math.min(sim.progress + 5, 100);
 
     // Random traffic delay (5% chance)
     if (Math.random() < 0.05) {
@@ -89,7 +91,10 @@ export class SimulationEngine {
     }
 
     // Update vehicle location (move along route if available)
-    if (shipment.assignedVehicle) {
+    if ( shipment.assignedVehicle &&
+        shipment.originWarehouse &&
+        shipment.destinationCustomer
+      ) {
       const newLat =
         shipment.destinationCustomer.latitude -
         (shipment.destinationCustomer.latitude -
@@ -134,7 +139,7 @@ export class SimulationEngine {
         title: 'Driver Arrived',
         body: `Driver has arrived at warehouse for shipment ${shipment.shipmentNumber}`,
       });
-    } else if (sim.progress < 50 && shipment.status === 'AT_WAREHOUSE') {
+    } else if (sim.progress >= 25 && sim.progress < 70 && shipment.status === 'AT_WAREHOUSE') {
       await ShipmentLifecycle.updateStatus(
         shipment.id,
         'IN_TRANSIT',
@@ -149,7 +154,13 @@ export class SimulationEngine {
         title: 'Out for Delivery',
         body: `Your shipment is out for delivery`,
       });
-    } else if (sim.progress >= 100) {
+    } else if (sim.progress >= 70 && sim.progress < 100 && shipment.status === 'IN_TRANSIT') {
+      await ShipmentLifecycle.updateStatus(
+        shipment.id,
+        'ARRIVING',
+        {}
+      );
+    } else if (sim.progress >= 100 && shipment.status === 'ARRIVING') {
       await ShipmentLifecycle.updateStatus(
         shipment.id,
         'DELIVERED',
@@ -185,16 +196,22 @@ export class SimulationEngine {
     }
 
     // Handle delays
-    if (sim.delayMinutes > 0 && shipment.status === 'IN_TRANSIT') {
-      const oldEta = shipment.eta;
-      const newEta = new Date(oldEta.getTime() + sim.delayMinutes * 60000);
+    const delayDelta = sim.delayMinutes - sim.etaDelayAppliedMinutes;
+    if (delayDelta > 0 && (shipment.status === 'IN_TRANSIT' || shipment.status === 'ARRIVING')) {
+      if (shipment.eta) {
+        const newEta = new Date(
+          shipment.eta.getTime() + delayDelta * 60000
+        );
 
-      await prisma.shipment.update({
-        where: { id: shipment.id },
-        data: { eta: newEta },
-      });
+        await prisma.shipment.update({
+          where: { id: shipment.id },
+          data: { eta: newEta },
+        });
 
-      broadcastETAUpdate(this.io, shipment.id, newEta);
+        broadcastETAUpdate(this.io, shipment.id, newEta);
+      }
+
+      sim.etaDelayAppliedMinutes = sim.delayMinutes;
 
       await NotificationService.notify({
         eventType: 'TRAFFIC_DELAY',
@@ -207,11 +224,19 @@ export class SimulationEngine {
       });
     }
 
-    // Broadcast shipment update
-    broadcastShipmentUpdate(this.io, shipment.id, {
-      status: shipment.status,
-      eta: shipment.eta,
-      assignedDriverId: shipment.assignedDriverId,
+    // Broadcast latest persisted shipment values instead of stale in-memory include data.
+    const latestShipment = await prisma.shipment.findUnique({
+      where: { id: shipment.id },
+      select: {
+        status: true,
+        eta: true,
+        assignedDriverId: true,
+        updatedAt: true,
+      },
     });
+
+    if (latestShipment) {
+      broadcastShipmentUpdate(this.io, shipment.id, latestShipment);
+    }
   }
 }

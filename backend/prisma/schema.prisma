@@ -59,11 +59,13 @@ model User {
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
-  driver        Driver?
-  warehouseStaff WarehouseStaff?
-  notifications Notification[]
-  auditLogs     AuditLog[]
-  conversationMessages ConversationMessage[]
+  driver                 Driver?
+  warehouseStaff         WarehouseStaff?
+  customer               Customer?
+
+  notifications          Notification[]
+  auditLogs              AuditLog[]
+  conversationMessages   ConversationMessage[]
 }
 
 model Organization {
@@ -222,39 +224,52 @@ model OrderItem {
 // ============ SHIPMENTS & LIFECYCLE ============
 
 model Shipment {
-  id                    String   @id @default(cuid())
-  shipmentNumber        String   @unique
-  orderId               String?
-  originWarehouseId     String
-  destinationCustomerId String
-  assignedDriverId      String?
-  assignedVehicleId     String?
-  status                ShipmentStatus @default(PENDING)
-  dispatchType          String   // "AUTO" | "MANUAL"
-  plannedPickupTime     DateTime?
-  plannedDeliveryTime   DateTime?
-  actualPickupTime      DateTime?
-  actualDeliveryTime    DateTime?
-  eta                   DateTime?
-  priority              String   @default("MEDIUM")
-  createdBy             String?
-  createdAt             DateTime @default(now())
-  updatedAt             DateTime @updatedAt
+  id                     String   @id @default(cuid())
+  shipmentNumber         String   @unique
+  orderId                String?
 
-  order                 Order?           @relation(fields: [orderId], references: [id])
-  originWarehouse       Warehouse        @relation("OriginWarehouse", fields: [originWarehouseId], references: [id])
-  destinationCustomer   Customer         @relation(fields: [destinationCustomerId], references: [id])
-  assignedDriver        Driver?          @relation(fields: [assignedDriverId], references: [id])
-  assignedVehicle       Vehicle?         @relation(fields: [assignedVehicleId], references: [id])
-  shipmentItems         ShipmentItem[]
-  shipmentEvents        ShipmentEvent[]
-  shipmentRoutes        ShipmentRoute[]
-  notifications         Notification[]
-  vehicleLocations      VehicleLocation[]
+  originWarehouseId      String
+  destinationWarehouseId String?
+  destinationCustomerId  String
+
+  assignedDriverId       String?
+  assignedVehicleId      String?
+
+  status                 ShipmentStatus @default(PENDING)
+  dispatchType           String
+  plannedPickupTime      DateTime?
+  plannedDeliveryTime    DateTime?
+  actualPickupTime       DateTime?
+  actualDeliveryTime     DateTime?
+  eta                    DateTime?
+  priority               String @default("MEDIUM")
+
+  createdBy              String?
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  order                  Order?      @relation(fields: [orderId], references: [id])
+
+  originWarehouse        Warehouse   @relation("OriginWarehouse", fields: [originWarehouseId], references: [id])
+
+  destinationWarehouse   Warehouse?  @relation("DestinationWarehouse", fields: [destinationWarehouseId], references: [id])
+
+  destinationCustomer    Customer    @relation(fields: [destinationCustomerId], references: [id])
+
+  assignedDriver         Driver?     @relation(fields: [assignedDriverId], references: [id])
+
+  assignedVehicle        Vehicle?    @relation(fields: [assignedVehicleId], references: [id])
+
+  shipmentItems          ShipmentItem[]
+  shipmentEvents         ShipmentEvent[]
+  shipmentRoutes         ShipmentRoute[]
+  notifications          Notification[]
+  vehicleLocations       VehicleLocation[]
 
   @@index([status])
   @@index([assignedDriverId])
   @@index([assignedVehicleId])
+  @@index([destinationWarehouseId])
   @@index([eta])
 }
 
