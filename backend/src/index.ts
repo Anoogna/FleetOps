@@ -5,8 +5,11 @@ import { createServer } from 'http';
 import { Server } from 'socket.io';
 import { connectDB, disconnectDB, prisma } from '@/db/connection';
 import { setupTrackingEvents } from '@/socket/tracking.events';
+import authRoutes from '@/api/routes/auth';
 import shipmentRoutes from '@/api/routes/shipments';
 import trackingRoutes from '@/api/routes/tracking';
+import simulationRoutes from '@/api/routes/simulation';
+import { authenticateToken } from '@/api/middleware/auth';
 import { SimulationEngine } from '@/services/simulation.service';
 
 const app = express();
@@ -28,20 +31,16 @@ app.use((req: Request, res: Response, next: NextFunction) => {
   next();
 });
 
-// Mock auth middleware (replace with real JWT later)
-app.use((req: Request, res: Response, next: NextFunction) => {
-  req.user = { id: 'mock-user-123' };
-  next();
-});
-
 // Health check
 app.get('/health', (req: Request, res: Response) => {
   res.json({ status: 'ok', timestamp: new Date() });
 });
 
 // API Routes
-app.use('/api/v1/shipments', shipmentRoutes);
-app.use('/api/v1/tracking', trackingRoutes);
+app.use('/api/v1/auth', authRoutes);
+app.use('/api/v1/shipments', authenticateToken, shipmentRoutes);
+app.use('/api/v1/tracking', authenticateToken, trackingRoutes);
+app.use('/api/v1/simulation', authenticateToken, simulationRoutes);
 
 // Socket.IO setup
 setupTrackingEvents(io);
@@ -87,11 +86,15 @@ process.on('SIGINT', async () => {
 
 start();
 
-// Extend Express Request type
+// Extend Express Request type globally
 declare global {
   namespace Express {
     interface Request {
-      user?: { id: string };
+      user?: {
+        id: string;
+        email: string;
+        role: import('@prisma/client').UserRole;
+      };
     }
   }
 }

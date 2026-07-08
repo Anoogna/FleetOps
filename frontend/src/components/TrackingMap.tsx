@@ -8,18 +8,19 @@ import {
   Polyline,
 } from 'react-leaflet';
 import L from 'leaflet';
-import { useVehicleTracking } from '@/hooks/useTracking';
-import type { VehicleLocation } from '@/types';
+import { TrackingSocket } from '@/services/socket';
+import { shipmentAPI } from '@/services/api';
+import 'leaflet/dist/leaflet.css';
 
 interface TrackingMapProps {
-  vehicleId?: string;
   shipmentId?: string;
   center?: [number, number];
   zoom?: number;
 }
 
-const redIcon = L.icon({
-  iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-red.png',
+// Fix default leaflet icons
+const blueIcon = L.icon({
+  iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-blue.png',
   shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png',
   iconSize: [25, 41],
   iconAnchor: [12, 41],
@@ -34,26 +35,106 @@ const greenIcon = L.icon({
   popupAnchor: [1, -34],
 });
 
+const redIcon = L.icon({
+  iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-red.png',
+  shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png',
+  iconSize: [25, 41],
+  iconAnchor: [12, 41],
+  popupAnchor: [1, -34],
+});
+
 export const TrackingMap: React.FC<TrackingMapProps> = ({
-  vehicleId,
-  center = [20.5937, 78.9629], // India center
-  zoom = 7,
+  shipmentId,
+  center = [19.076, 72.8479], // Mumbai center default
+  zoom = 6,
 }) => {
-  const { location, locations } = useVehicleTracking(vehicleId || '');
-  const [route, setRoute] = useState<[number, number][]>([]);
-  console.log('Tracking vehicle:', vehicleId);
+  const [shipment, setShipment] = useState<any>(null);
+  const [vehicleLatLon, setVehicleLatLon] = useState<[number, number] | null>(null);
+  const [routeLine, setRouteLine] = useState<[number, number][]>([]);
+  const [historyTrail, setHistoryTrail] = useState<[number, number][]>([]);
+
+  // Fetch initial shipment details (origin, destination, routes)
   useEffect(() => {
-    if (locations.length > 0) {
-      setRoute(locations.map((loc) => [loc.latitude, loc.longitude]));
-    }
-  }, [locations]);
+    if (!shipmentId) return;
+
+    const fetchDetails = async () => {
+      try {
+        const res = await shipmentAPI.getById(shipmentId);
+        setShipment(res.data);
+        
+        // Setup initial vehicle position if assigned and has coordinates
+        if (res.data.assignedDriver?.currentLatitude && res.data.assignedDriver?.currentLongitude) {
+          setVehicleLatLon([res.data.assignedDriver.currentLatitude, res.data.assignedDriver.currentLongitude]);
+        } else if (res.data.originWarehouse) {
+          setVehicleLatLon([res.data.originWarehouse.latitude, res.data.originWarehouse.longitude]);
+        }
+
+        // Setup route line
+        if (res.data.shipmentRoutes && res.data.shipmentRoutes[0]) {
+          const route = res.data.shipmentRoutes[0];
+          if (route.routeGeometry && route.routeGeometry.coordinates) {
+            // GeoJSON coordinates are [lng, lat] -> convert to [lat, lng] for leaflet
+            const coords = route.routeGeometry.coordinates.map((pt: number[]) => [pt[1], pt[0]] as [number, number]);
+            setRouteLine(coords);
+          }
+        }
+        
+        if (res.data.assignedVehicleId) {
+          TrackingSocket.subscribeVehicle(res.data.assignedVehicleId);
+        }
+      } catch (err) {
+        console.error('[Map] Failed to fetch shipment details:', err);
+      }
+    };
+
+    fetchDetails();
+
+    // Subscribe to Socket.io real-time events
+    TrackingSocket.subscribeShipment(shipmentId);
+    
+    const socket = TrackingSocket.connect();
+    
+    // Listen for live vehicle location updates
+    const handleLocationUpdate = (data: any) => {
+      console.log('[Map] Socket location update received:', data);
+      if (data.latitude && data.longitude) {
+        setVehicleLatLon([data.latitude, data.longitude]);
+        setHistoryTrail((prev) => [...prev, [data.latitude, data.longitude]]);
+      }
+    };
+
+    // Listen for shipment state modifications
+    const handleShipmentState = (data: any) => {
+      console.log('[Map] Socket shipment state update:', data);
+      if (data.assignedVehicleId) {
+        TrackingSocket.subscribeVehicle(data.assignedVehicleId);
+      }
+      if (data.assignedDriver?.currentLatitude) {
+        setVehicleLatLon([data.assignedDriver.currentLatitude, data.assignedDriver.currentLongitude]);
+      }
+    };
+
+    socket.on('vehicle:location', handleLocationUpdate);
+    socket.on('shipment:state', handleShipmentState);
+    socket.on('shipment:updated', handleShipmentState);
+
+    return () => {
+      socket.off('vehicle:location', handleLocationUpdate);
+      socket.off('shipment:state', handleShipmentState);
+      socket.off('shipment:updated', handleShipmentState);
+    };
+  }, [shipmentId]);
+
+  // Adjust center based on loaded shipment origin
+  const mapCenter: [number, number] = shipment?.originWarehouse 
+    ? [shipment.originWarehouse.latitude, shipment.originWarehouse.longitude] 
+    : center;
 
   return (
-    <div style={{ width: '100%', height: '500px' }}>
+    <div style={{ width: '100%', height: '100%', minHeight: '350px' }}>
       <MapContainer
-        center={center}
+        center={mapCenter}
         zoom={zoom}
-        scrollWheelZoom={false}
         style={{ width: '100%', height: '100%' }}
       >
         <TileLayer
@@ -61,16 +142,51 @@ export const TrackingMap: React.FC<TrackingMapProps> = ({
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
 
-        {route.length > 0 && <Polyline positions={route} color="blue" />}
+        {/* Planned Route path line */}
+        {routeLine.length > 0 && (
+          <Polyline positions={routeLine} color="#64748b" dashArray="5, 10" weight={3} />
+        )}
 
-        {location && (
-          <Marker position={[location.latitude, location.longitude]} icon={redIcon}>
+        {/* Trail path line (where driver has moved) */}
+        {historyTrail.length > 0 && (
+          <Polyline positions={historyTrail} color="#3b82f6" weight={4} />
+        )}
+
+        {/* Warehouse Origin marker */}
+        {shipment?.originWarehouse && (
+          <Marker position={[shipment.originWarehouse.latitude, shipment.originWarehouse.longitude]} icon={blueIcon}>
             <Popup>
-              Vehicle Location
+              <strong>Origin Warehouse</strong>
               <br />
-              Speed: {location.speedKmph} km/h
+              {shipment.originWarehouse.name}
               <br />
-              Updated: {new Date(location.recordedAt).toLocaleTimeString()}
+              {shipment.originWarehouse.city}
+            </Popup>
+          </Marker>
+        )}
+
+        {/* Customer Destination marker */}
+        {shipment?.destinationCustomer && (
+          <Marker position={[shipment.destinationCustomer.latitude, shipment.destinationCustomer.longitude]} icon={greenIcon}>
+            <Popup>
+              <strong>Customer Endpoint</strong>
+              <br />
+              {shipment.destinationCustomer.name}
+              <br />
+              {shipment.destinationCustomer.address}
+            </Popup>
+          </Marker>
+        )}
+
+        {/* Real-time Vehicle Current Marker */}
+        {vehicleLatLon && (
+          <Marker position={vehicleLatLon} icon={redIcon}>
+            <Popup>
+              <strong>Active Delivery Courier</strong>
+              <br />
+              Status: {shipment?.status || 'Active'}
+              <br />
+              ETA: {shipment?.eta ? new Date(shipment.eta).toLocaleTimeString() : 'N/A'}
             </Popup>
           </Marker>
         )}
@@ -78,3 +194,4 @@ export const TrackingMap: React.FC<TrackingMapProps> = ({
     </div>
   );
 };
+export default TrackingMap;

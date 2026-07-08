@@ -77,6 +77,7 @@ export function broadcastShipmentUpdate(
     status: shipment.status,
     eta: shipment.eta,
     assignedDriverId: shipment.assignedDriverId,
+    assignedVehicleId: shipment.assignedVehicleId,
     updatedAt: shipment.updatedAt,
   });
 }

@@ -11,7 +11,7 @@ export class DispatchService {
     shipmentId: string,
     latitude: number,
     longitude: number,
-    radiusKm: number = 50
+    radiusKm: number = 100
   ) {
     const shipment = await prisma.shipment.findUnique({
       where: { id: shipmentId },
@@ -61,14 +61,12 @@ export class DispatchService {
     const driver = await this.findNearestAvailableDriver(
       shipmentId,
       shipment.originWarehouse.latitude,
-      shipment.originWarehouse.longitude
+      shipment.originWarehouse.longitude,
+      100
     );
 
     if (!driver) {
-      console.log(
-        `[Dispatch] No available driver for shipment ${shipmentId}`
-      );
-      return null;
+      throw new Error('No available driver found within 100 km of the origin warehouse');
     }
 
     // Get available vehicle
@@ -77,8 +75,7 @@ export class DispatchService {
     });
 
     if (!vehicle) {
-      console.log(`[Dispatch] No available vehicle for shipment ${shipmentId}`);
-      return null;
+      throw new Error('No available vehicle found in the fleet for this shipment');
     }
 
     // Assign driver and vehicle

@@ -18,7 +18,7 @@ export class NotificationService {
    * Emit notification to recipient(s)
    */
   static async notify(payload: NotificationPayload) {
-    const channels = payload.channel ? [payload.channel] : ['IN_APP'];
+    const channels: NotificationChannel[] = payload.channel ? [payload.channel] : [NotificationChannel.IN_APP];
 
     for (const channel of channels) {
       const notification = await prisma.notification.create({

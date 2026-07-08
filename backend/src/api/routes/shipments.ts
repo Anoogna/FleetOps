@@ -1,9 +1,10 @@
-// src/api/routes/shipments.ts
 import { Router } from 'express';
 import { prisma } from '@/db/connection';
 import { ShipmentLifecycle } from '@/core/shipment.model';
 import { DispatchService } from '@/core/dispatch.service';
 import { NotificationService } from '@/services/notification.service';
+import { RouteService } from '@/services/route.service';
+import { ShipmentStatus } from '@prisma/client';
 
 const router = Router();
 
@@ -20,21 +21,73 @@ router.post('/', async (req, res) => {
       plannedDeliveryTime,
     } = req.body;
 
+    let destCustomerId = destinationCustomerId;
+    
+    if (req.user?.role === 'CUSTOMER') {
+      const customer = await prisma.customer.findUnique({
+        where: { userId: req.user.id },
+      });
+      if (!customer) {
+        return res.status(400).json({ error: 'Customer profile not found for this user account' });
+      }
+      destCustomerId = customer.id;
+    }
+
+    if (!originWarehouseId) {
+      return res.status(400).json({ error: 'Origin warehouse is required' });
+    }
+
+    if (!destCustomerId) {
+      return res.status(400).json({ error: 'Destination customer is required' });
+    }
+
     const shipment = await prisma.shipment.create({
       data: {
         shipmentNumber: `SHP-${Date.now()}`,
         orderId,
         originWarehouseId,
-        destinationCustomerId,
+        destinationCustomerId: destCustomerId,
         priority: priority || 'MEDIUM',
         plannedDeliveryTime: plannedDeliveryTime
           ? new Date(plannedDeliveryTime)
           : undefined,
         status: 'PENDING',
+        dispatchType: 'MANUAL',
         createdBy: req.user?.id || 'system',
       },
       include: { destinationCustomer: true, originWarehouse: true },
     });
+
+    // Calculate and save route geometry
+    let computedEta = undefined;
+    try {
+      const routeData = await RouteService.calculateRoute(
+        shipment.originWarehouse.latitude,
+        shipment.originWarehouse.longitude,
+        shipment.destinationCustomer.latitude,
+        shipment.destinationCustomer.longitude
+      );
+
+      await prisma.shipmentRoute.create({
+        data: {
+          shipmentId: shipment.id,
+          routeProvider: process.env.OPENROUTESERVICE_API_KEY ? 'OPENROUTESERVICE' : 'MOCK',
+          routeGeometry: routeData.geometry as any,
+          distanceKm: routeData.distanceKm,
+          durationMinutes: routeData.durationMinutes,
+        },
+      });
+
+      // Update ETA based on route duration
+      computedEta = new Date();
+      computedEta.setMinutes(computedEta.getMinutes() + routeData.durationMinutes);
+      await prisma.shipment.update({
+        where: { id: shipment.id },
+        data: { eta: computedEta },
+      });
+    } catch (routeErr) {
+      console.error('[Shipment] Failed to create route details:', routeErr);
+    }
 
     // Emit notification
     await NotificationService.notify({
@@ -47,7 +100,10 @@ router.post('/', async (req, res) => {
       body: `Your shipment ${shipment.shipmentNumber} has been created.`,
     });
 
-    res.status(201).json(shipment);
+    res.status(201).json({
+      ...shipment,
+      eta: computedEta || shipment.eta,
+    });
   } catch (error) {
     res.status(400).json({ error: (error as Error).message });
   }
@@ -62,7 +118,7 @@ router.get('/', async (req, res) => {
 
     const shipments = await prisma.shipment.findMany({
       where: {
-        status: status ? String(status) : undefined,
+        status: status ? (String(status) as ShipmentStatus) : undefined,
         assignedDriverId: driverId ? String(driverId) : undefined,
       },
       include: {
@@ -76,6 +132,34 @@ router.get('/', async (req, res) => {
     });
 
     res.json(shipments);
+  } catch (error) {
+    res.status(400).json({ error: (error as Error).message });
+  }
+});
+
+/**
+ * Get warehouses list (metadata)
+ */
+router.get('/meta/warehouses', async (req, res) => {
+  try {
+    const warehouses = await prisma.warehouse.findMany({
+      orderBy: { name: 'asc' },
+    });
+    res.json(warehouses);
+  } catch (error) {
+    res.status(400).json({ error: (error as Error).message });
+  }
+});
+
+/**
+ * Get customers list (metadata)
+ */
+router.get('/meta/customers', async (req, res) => {
+  try {
+    const customers = await prisma.customer.findMany({
+      orderBy: { name: 'asc' },
+    });
+    res.json(customers);
   } catch (error) {
     res.status(400).json({ error: (error as Error).message });
   }
