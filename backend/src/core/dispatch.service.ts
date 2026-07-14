@@ -15,7 +15,6 @@ export class DispatchService {
   ) {
     const shipment = await prisma.shipment.findUnique({
       where: { id: shipmentId },
-      include: { assignedVehicle: true },
     });
 
     if (!shipment) throw new Error('Shipment not found');
@@ -69,52 +68,24 @@ export class DispatchService {
       throw new Error('No available driver found within 100 km of the origin warehouse');
     }
 
-    // Get available vehicle
-    const vehicle = await prisma.vehicle.findFirst({
-      where: { status: 'AVAILABLE' },
-    });
-
-    if (!vehicle) {
-      throw new Error('No available vehicle found in the fleet for this shipment');
-    }
-
-    // Assign driver and vehicle
+    // Assign driver to shipment
     const updated = await prisma.shipment.update({
       where: { id: shipmentId },
       data: {
         assignedDriverId: driver.id,
-        assignedVehicleId: vehicle.id,
-        dispatchType: 'AUTO',
         updatedAt: new Date(),
       },
     });
 
-    // Create assignment record
-    await prisma.vehicleAssignment.create({
-      data: {
-        vehicleId: vehicle.id,
-        driverId: driver.id,
-        shipmentId,
-        assignmentStatus: 'ACTIVE',
-      },
+    // Update driver status
+    await prisma.driver.update({
+      where: { id: driver.id },
+      data: { status: 'ASSIGNED' },
     });
-
-    // Update statuses
-    await Promise.all([
-      prisma.driver.update({
-        where: { id: driver.id },
-        data: { status: 'ASSIGNED' },
-      }),
-      prisma.vehicle.update({
-        where: { id: vehicle.id },
-        data: { status: 'ASSIGNED' },
-      }),
-    ]);
 
     // Log event
     await ShipmentLifecycle.updateStatus(shipmentId, 'ASSIGNED', {
       driverId: driver.id,
-      vehicleId: vehicle.id,
     });
 
     console.log(
@@ -148,21 +119,21 @@ export class DispatchService {
       return null;
     }
 
-    // Unassign current driver
-    await prisma.vehicleAssignment.updateMany({
-      where: { shipmentId, assignmentStatus: 'ACTIVE' },
-      data: { assignmentStatus: 'CANCELLED', unassignedAt: new Date() },
-    });
-
+    // Make old driver AVAILABLE again
     await prisma.driver.update({
       where: { id: shipment.assignedDriver.id },
       data: { status: 'AVAILABLE' },
     });
 
-    // Reassign
+    // Assign new driver and set their status to ASSIGNED
     const updated = await prisma.shipment.update({
       where: { id: shipmentId },
       data: { assignedDriverId: alternativeDriver.id },
+    });
+
+    await prisma.driver.update({
+      where: { id: alternativeDriver.id },
+      data: { status: 'ASSIGNED' },
     });
 
     console.log(

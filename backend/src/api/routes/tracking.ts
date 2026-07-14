@@ -5,37 +5,33 @@ import { prisma } from '@/db/connection';
 const router = Router();
 
 /**
- * Publish vehicle location (from driver GPS or simulation)
+ * Publish location updates (from driver GPS or simulation)
  */
 router.post('/location', async (req, res) => {
   try {
     const {
-      vehicleId,
       driverId,
       shipmentId,
       latitude,
       longitude,
-      speed,
-      heading,
-      accuracy,
     } = req.body;
+
+    if (!driverId || !shipmentId || latitude === undefined || longitude === undefined) {
+      return res.status(400).json({ error: 'Missing required parameters: driverId, shipmentId, latitude, longitude' });
+    }
 
     const location = await prisma.vehicleLocation.create({
       data: {
-        vehicleId,
         driverId,
         shipmentId,
         latitude,
         longitude,
-        speedKmph: speed,
-        heading,
-        accuracyMeters: accuracy,
       },
     });
 
-    // Update vehicle current position
-    await prisma.vehicle.update({
-      where: { id: vehicleId },
+    // Update driver current coordinates
+    await prisma.driver.update({
+      where: { id: driverId },
       data: {
         currentLatitude: latitude,
         currentLongitude: longitude,
@@ -43,18 +39,6 @@ router.post('/location', async (req, res) => {
       },
     });
 
-    // Update driver current position
-    if (driverId) {
-      await prisma.driver.update({
-        where: { id: driverId },
-        data: {
-          currentLatitude: latitude,
-          currentLongitude: longitude,
-          lastSeenAt: new Date(),
-        },
-      });
-    }
-
     res.json(location);
   } catch (error) {
     res.status(400).json({ error: (error as Error).message });
@@ -62,16 +46,16 @@ router.post('/location', async (req, res) => {
 });
 
 /**
- * Get latest vehicle location
+ * Get latest location for a shipment
  */
-router.get('/vehicles/:vehicleId/latest', async (req, res) => {
+router.get('/shipments/:shipmentId/latest', async (req, res) => {
   try {
     const location = await prisma.vehicleLocation.findFirst({
-      where: { vehicleId: req.params.vehicleId },
+      where: { shipmentId: req.params.shipmentId },
       orderBy: { recordedAt: 'desc' },
     });
 
-    if (!location) return res.status(404).json({ error: 'Not found' });
+    if (!location) return res.status(404).json({ error: 'No location tracking recorded' });
     res.json(location);
   } catch (error) {
     res.status(400).json({ error: (error as Error).message });
@@ -79,40 +63,21 @@ router.get('/vehicles/:vehicleId/latest', async (req, res) => {
 });
 
 /**
- * Get vehicle location history
+ * Get location history for a shipment
  */
-router.get('/vehicles/:vehicleId/history', async (req, res) => {
+router.get('/shipments/:shipmentId/history', async (req, res) => {
   try {
-    const { limit = 100, shipmentId } = req.query;
+    const { limit = 100 } = req.query;
 
     const locations = await prisma.vehicleLocation.findMany({
       where: {
-        vehicleId: req.params.vehicleId,
-        shipmentId: shipmentId ? String(shipmentId) : undefined,
+        shipmentId: req.params.shipmentId,
       },
       orderBy: { recordedAt: 'asc' },
       take: parseInt(String(limit), 10),
     });
 
     res.json(locations);
-  } catch (error) {
-    res.status(400).json({ error: (error as Error).message });
-  }
-});
-
-/**
- * Get geofence events for vehicle
- */
-router.get('/vehicles/:vehicleId/geofence-events', async (req, res) => {
-  try {
-    const events = await prisma.geofenceEvent.findMany({
-      where: { vehicleId: req.params.vehicleId },
-      include: { geofence: true },
-      orderBy: { enteredAt: 'desc' },
-      take: 50,
-    });
-
-    res.json(events);
   } catch (error) {
     res.status(400).json({ error: (error as Error).message });
   }

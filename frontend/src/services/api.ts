@@ -42,16 +42,24 @@ export const authAPI = {
 
 export const shipmentAPI = {
   create: (data: any) => apiClient.post('/shipments', data),
+  update: (id: string, data: any) => apiClient.patch(`/shipments/${id}`, data),
   list: (filters?: any) => apiClient.get('/shipments', { params: filters }),
   getById: (id: string) => apiClient.get(`/shipments/${id}`),
   updateStatus: (id: string, status: string) =>
     apiClient.patch(`/shipments/${id}/status`, { status }),
+  getNearbyDrivers: (id: string) => apiClient.get(`/shipments/${id}/nearby-drivers`),
   dispatch: (id: string) => apiClient.post(`/shipments/${id}/dispatch`),
   reassignDriver: (id: string) =>
     apiClient.post(`/shipments/${id}/reassign-driver`),
   getEvents: (id: string) => apiClient.get(`/shipments/${id}/events`),
   getWarehouses: () => apiClient.get('/shipments/meta/warehouses'),
   getCustomers: () => apiClient.get('/shipments/meta/customers'),
+  getDrivers: () => apiClient.get('/shipments/meta/drivers'),
+  assignDriver: (id: string, driverId: string) =>
+    apiClient.post(`/shipments/${id}/assign-driver`, { driverId }),
+  createDummyDrivers: () => apiClient.post('/shipments/meta/create-dummy-drivers'),
+  accept: (id: string) => apiClient.post(`/shipments/${id}/accept`),
+  reject: (id: string) => apiClient.post(`/shipments/${id}/reject`),
 };
 
 export const trackingAPI = {
@@ -75,4 +83,14 @@ export const simulationAPI = {
   delay: (id: string, minutes?: number) =>
     apiClient.post(`/simulation/${id}/delay`, { minutes }),
   reset: (id: string) => apiClient.post(`/simulation/${id}/reset`),
+};
+
+export const notificationsAPI = {
+  list: () => apiClient.get('/notifications'),
+  markAsRead: (id: string) => apiClient.patch(`/notifications/${id}/read`),
+};
+
+export const driverAPI = {
+  updateStatus: (status: string) => apiClient.patch('/drivers/status', { status }),
+  getMe: () => apiClient.get('/drivers/me'),
 };

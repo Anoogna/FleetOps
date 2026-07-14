@@ -9,20 +9,20 @@ export function setupTrackingEvents(io: Server) {
     console.log(`[Socket] Client connected: ${socket.id}`);
 
     /**
-     * Subscribe to shipment updates
+     * Subscribe to shipment updates (receives status, ETA, and coordinates)
      */
     socket.on('subscribe:shipment', async (shipmentId: string) => {
       const room = `shipment:${shipmentId}`;
       socket.join(room);
       console.log(`[Socket] Client subscribed to ${room}`);
 
-      // Send current shipment state
+      // Send initial shipment state
       const shipment = await prisma.shipment.findUnique({
         where: { id: shipmentId },
         include: {
-          assignedDriver: true,
-          assignedVehicle: true,
-          destinationCustomer: true,
+          assignedDriver: { include: { user: true } },
+          destinationCustomer: { include: { user: true } },
+          originWarehouse: true,
         },
       });
 
@@ -30,12 +30,52 @@ export function setupTrackingEvents(io: Server) {
     });
 
     /**
-     * Subscribe to vehicle tracking
+     * Subscribe to user updates (private notification channel)
      */
-    socket.on('subscribe:vehicle', (vehicleId: string) => {
-      const room = `vehicle:${vehicleId}`;
+    socket.on('subscribe:user', (userId: string) => {
+      if (!userId) return;
+      const room = `user:${userId}`;
       socket.join(room);
-      console.log(`[Socket] Client subscribed to ${room}`);
+      console.log(`[Socket] User ${userId} joined room ${room}`);
+    });
+
+    /**
+     * Listen to driver location tracking event via Socket.IO
+     */
+    socket.on('driver:location', async (data: { driverId: string; latitude: number; longitude: number; shipmentId?: string }) => {
+      const { driverId, latitude, longitude, shipmentId } = data;
+      if (!driverId || latitude === undefined || longitude === undefined) return;
+
+      try {
+        // Update driver's last seen position and coordinates in the database
+        await prisma.driver.update({
+          where: { id: driverId },
+          data: {
+            currentLatitude: latitude,
+            currentLongitude: longitude,
+            lastSeenAt: new Date(),
+          },
+        });
+
+        console.log(`[Socket] Driver ${driverId} location updated to: [${latitude}, ${longitude}]`);
+
+        // If the driver is assigned to an active shipment, record history and broadcast update
+        if (shipmentId) {
+          const location = await prisma.vehicleLocation.create({
+            data: {
+              driverId,
+              shipmentId,
+              latitude,
+              longitude,
+            },
+          });
+
+          // Broadcast location to all clients tracking this shipment
+          broadcastLocationUpdate(io, shipmentId, location);
+        }
+      } catch (err) {
+        console.error('[Socket] Error handling driver:location event:', err);
+      }
     });
 
     socket.on('disconnect', () => {
@@ -47,25 +87,23 @@ export function setupTrackingEvents(io: Server) {
 }
 
 /**
- * Broadcast vehicle location update
+ * Broadcast vehicle location update directly to shipment room
  */
 export function broadcastLocationUpdate(
   io: Server,
-  vehicleId: string,
+  shipmentId: string,
   location: any
 ) {
-  io.of('/tracking').to(`vehicle:${vehicleId}`).emit('vehicle:location', {
-    vehicleId,
+  io.of('/tracking').to(`shipment:${shipmentId}`).emit('vehicle:location', {
+    shipmentId,
     latitude: location.latitude,
     longitude: location.longitude,
-    speed: location.speedKmph,
-    heading: location.heading,
     recordedAt: location.recordedAt,
   });
 }
 
 /**
- * Broadcast shipment status change
+ * Broadcast shipment status change to shipment room
  */
 export function broadcastShipmentUpdate(
   io: Server,
@@ -77,13 +115,13 @@ export function broadcastShipmentUpdate(
     status: shipment.status,
     eta: shipment.eta,
     assignedDriverId: shipment.assignedDriverId,
-    assignedVehicleId: shipment.assignedVehicleId,
     updatedAt: shipment.updatedAt,
+    progress: shipment.progress ?? 0,
   });
 }
 
 /**
- * Broadcast ETA update
+ * Broadcast ETA update to shipment room
  */
 export function broadcastETAUpdate(
   io: Server,
@@ -94,20 +132,5 @@ export function broadcastETAUpdate(
     shipmentId,
     eta,
     updatedAt: new Date(),
-  });
-}
-
-/**
- * Broadcast driver unavailable notification
- */
-export function broadcastDriverUnavailable(
-  io: Server,
-  driverId: string,
-  reason: string
-) {
-  io.of('/tracking').emit('driver:unavailable', {
-    driverId,
-    reason,
-    timestamp: new Date(),
   });
 }

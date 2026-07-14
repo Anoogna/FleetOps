@@ -82,11 +82,10 @@ export class SimulationEngine {
     const shipment = await prisma.shipment.findUnique({
       where: { id: shipmentId },
       include: {
-        assignedVehicle: true,
         assignedDriver: true,
         destinationCustomer: true,
         originWarehouse: true,
-        shipmentRoutes: true,
+        shipmentRoute: true,
       },
     });
     if (shipment) {
@@ -100,15 +99,14 @@ export class SimulationEngine {
    */
   private async tick() {
     try {
-      // Get all in-transit shipments
+      // Get all active/in-transit shipments
       const inTransitShipments = await prisma.shipment.findMany({
-        where: { status: { in: ['IN_TRANSIT', 'ARRIVING'] } },
+        where: { status: { in: ['ASSIGNED', 'ACCEPTED', 'AT_WAREHOUSE', 'IN_TRANSIT', 'ARRIVING'] } },
         include: {
-          assignedVehicle: true,
           assignedDriver: true,
           destinationCustomer: true,
           originWarehouse: true,
-          shipmentRoutes: true,
+          shipmentRoute: true,
         },
       });
 
@@ -142,14 +140,14 @@ export class SimulationEngine {
 
     // Update vehicle location (move along route geometry if available)
     if (
-      shipment.assignedVehicle &&
+      shipment.assignedDriver &&
       shipment.originWarehouse &&
       shipment.destinationCustomer
     ) {
       let newLat = shipment.destinationCustomer.latitude;
       let newLon = shipment.destinationCustomer.longitude;
 
-      const route = shipment.shipmentRoutes && shipment.shipmentRoutes[0];
+      const route = shipment.shipmentRoute;
       if (route && route.routeGeometry) {
         const geom = route.routeGeometry as any;
         if (geom.coordinates && Array.isArray(geom.coordinates) && geom.coordinates.length > 0) {
@@ -165,12 +163,12 @@ export class SimulationEngine {
       } else {
         // Linear fallback
         newLat =
-          shipment.destinationCustomer.latitude -
+          shipment.originWarehouse.latitude +
           (shipment.destinationCustomer.latitude -
             shipment.originWarehouse.latitude) *
             (sim.progress / 100);
         newLon =
-          shipment.destinationCustomer.longitude -
+          shipment.originWarehouse.longitude +
           (shipment.destinationCustomer.longitude -
             shipment.originWarehouse.longitude) *
             (sim.progress / 100);
@@ -179,18 +177,25 @@ export class SimulationEngine {
       // Create location record
       const location = await prisma.vehicleLocation.create({
         data: {
-          vehicleId: shipment.assignedVehicleId,
           driverId: shipment.assignedDriverId,
           shipmentId: shipment.id,
           latitude: newLat,
           longitude: newLon,
-          speedKmph: 60,
-          heading: 90,
+        },
+      });
+
+      // Update driver position in database
+      await prisma.driver.update({
+        where: { id: shipment.assignedDriverId },
+        data: {
+          currentLatitude: newLat,
+          currentLongitude: newLon,
+          lastSeenAt: new Date(),
         },
       });
 
       // Broadcast location update
-      broadcastLocationUpdate(this.io, shipment.assignedVehicleId, location);
+      broadcastLocationUpdate(this.io, shipment.id, location);
     }
 
     // Resolve an existing Warehouse Staff to notify, otherwise use the shipment creator
@@ -199,66 +204,45 @@ export class SimulationEngine {
     });
     const managerId = warehouseStaffUser?.id || shipment.createdBy || 'system';
 
-    // Update shipment status based on progress
-    if (sim.progress < 25 && shipment.status === 'ASSIGNED') {
+    // Update shipment status based on progress and catch up sequentially if needed
+    if (shipment.status === 'ASSIGNED') {
+      await ShipmentLifecycle.updateStatus(shipment.id, 'ACCEPTED', {});
+      shipment.status = 'ACCEPTED';
+    }
+
+    if (shipment.status === 'ACCEPTED') {
       await ShipmentLifecycle.updateStatus(shipment.id, 'AT_WAREHOUSE', {});
-      await NotificationService.notify({
-        eventType: 'DRIVER_REACHED_WAREHOUSE',
-        recipientType: 'WAREHOUSE',
-        recipientId: managerId,
-        shipmentId: shipment.id,
-        channel: 'IN_APP',
-        title: 'Driver Arrived',
-        body: `Driver has arrived at warehouse for shipment ${shipment.shipmentNumber}`,
-      });
-    } else if (
+      shipment.status = 'AT_WAREHOUSE';
+    }
+
+    if (
       sim.progress >= 25 &&
-      sim.progress < 70 &&
       shipment.status === 'AT_WAREHOUSE'
     ) {
       await ShipmentLifecycle.updateStatus(shipment.id, 'IN_TRANSIT', {});
-      await NotificationService.notify({
-        eventType: 'OUT_FOR_DELIVERY',
-        recipientType: 'CUSTOMER',
-        recipientId: shipment.destinationCustomerId,
-        shipmentId: shipment.id,
-        channel: 'IN_APP',
-        title: 'Out for Delivery',
-        body: `Your shipment is out for delivery`,
-      });
-    } else if (
+      shipment.status = 'IN_TRANSIT';
+    }
+
+    if (
       sim.progress >= 70 &&
-      sim.progress < 100 &&
       shipment.status === 'IN_TRANSIT'
     ) {
       await ShipmentLifecycle.updateStatus(shipment.id, 'ARRIVING', {});
-    } else if (sim.progress >= 100 && shipment.status === 'ARRIVING') {
+      shipment.status = 'ARRIVING';
+    }
+
+    if (sim.progress >= 100 && shipment.status === 'ARRIVING') {
       await ShipmentLifecycle.updateStatus(shipment.id, 'DELIVERED', {});
+      shipment.status = 'DELIVERED';
       this.activeSimulations.delete(simulationKey);
 
-      // Free up vehicle and driver
-      if (shipment.assignedVehicleId) {
-        await prisma.vehicle.update({
-          where: { id: shipment.assignedVehicleId },
-          data: { status: 'AVAILABLE' },
-        });
-      }
+      // Free up driver
       if (shipment.assignedDriverId) {
         await prisma.driver.update({
           where: { id: shipment.assignedDriverId },
           data: { status: 'AVAILABLE' },
         });
       }
-
-      await NotificationService.notify({
-        eventType: 'DELIVERED',
-        recipientType: 'CUSTOMER',
-        recipientId: shipment.destinationCustomerId,
-        shipmentId: shipment.id,
-        channel: 'IN_APP',
-        title: 'Delivered',
-        body: `Your shipment has been delivered`,
-      });
 
       console.log(`[Simulation] Shipment ${shipment.shipmentNumber} delivered`);
     }
@@ -285,7 +269,7 @@ export class SimulationEngine {
       await NotificationService.notify({
         eventType: 'TRAFFIC_DELAY',
         recipientType: 'CUSTOMER',
-        recipientId: shipment.destinationCustomerId,
+        recipientId: shipment.destinationCustomer.userId,
         shipmentId: shipment.id,
         channel: 'IN_APP',
         title: 'Delivery Delayed',
@@ -300,13 +284,15 @@ export class SimulationEngine {
         status: true,
         eta: true,
         assignedDriverId: true,
-        assignedVehicleId: true,
         updatedAt: true,
       },
     });
 
     if (latestShipment) {
-      broadcastShipmentUpdate(this.io, shipment.id, latestShipment);
+      broadcastShipmentUpdate(this.io, shipment.id, {
+        ...latestShipment,
+        progress: sim.progress,
+      });
     }
   }
 }

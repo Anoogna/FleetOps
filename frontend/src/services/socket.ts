@@ -39,6 +39,11 @@ export class TrackingSocket {
     socket.emit('subscribe:vehicle', vehicleId);
   }
 
+  static subscribeUser(userId: string) {
+    const socket = this.connect();
+    socket.emit('subscribe:user', userId);
+  }
+
   static on(event: string, callback: (data: any) => void) {
     const socket = this.connect();
     socket.on(event, callback);

@@ -6,6 +6,7 @@ import {
   Marker,
   Popup,
   Polyline,
+  useMapEvents,
 } from 'react-leaflet';
 import L from 'leaflet';
 import { TrackingSocket } from '@/services/socket';
@@ -16,6 +17,9 @@ interface TrackingMapProps {
   shipmentId?: string;
   center?: [number, number];
   zoom?: number;
+  interactiveMode?: boolean;
+  onMapClick?: (lat: number, lng: number) => void;
+  driverLocation?: [number, number];
 }
 
 // Fix default leaflet icons
@@ -47,9 +51,31 @@ export const TrackingMap: React.FC<TrackingMapProps> = ({
   shipmentId,
   center = [19.076, 72.8479], // Mumbai center default
   zoom = 6,
+  interactiveMode = false,
+  onMapClick,
+  driverLocation,
 }) => {
   const [shipment, setShipment] = useState<any>(null);
   const [vehicleLatLon, setVehicleLatLon] = useState<[number, number] | null>(null);
+
+  // Sync prop-provided driverLocation if available (used for unassigned interactive driver dashboard)
+  useEffect(() => {
+    if (driverLocation) {
+      setVehicleLatLon(driverLocation);
+    }
+  }, [driverLocation]);
+
+  // Click Handler component
+  const MapClickHandler = () => {
+    useMapEvents({
+      click(e) {
+        if (interactiveMode && onMapClick) {
+          onMapClick(e.latlng.lat, e.latlng.lng);
+        }
+      },
+    });
+    return null;
+  };
   const [routeLine, setRouteLine] = useState<[number, number][]>([]);
   const [historyTrail, setHistoryTrail] = useState<[number, number][]>([]);
 
@@ -70,17 +96,13 @@ export const TrackingMap: React.FC<TrackingMapProps> = ({
         }
 
         // Setup route line
-        if (res.data.shipmentRoutes && res.data.shipmentRoutes[0]) {
-          const route = res.data.shipmentRoutes[0];
+        if (res.data.shipmentRoute) {
+          const route = res.data.shipmentRoute;
           if (route.routeGeometry && route.routeGeometry.coordinates) {
             // GeoJSON coordinates are [lng, lat] -> convert to [lat, lng] for leaflet
             const coords = route.routeGeometry.coordinates.map((pt: number[]) => [pt[1], pt[0]] as [number, number]);
             setRouteLine(coords);
           }
-        }
-        
-        if (res.data.assignedVehicleId) {
-          TrackingSocket.subscribeVehicle(res.data.assignedVehicleId);
         }
       } catch (err) {
         console.error('[Map] Failed to fetch shipment details:', err);
@@ -106,9 +128,10 @@ export const TrackingMap: React.FC<TrackingMapProps> = ({
     // Listen for shipment state modifications
     const handleShipmentState = (data: any) => {
       console.log('[Map] Socket shipment state update:', data);
-      if (data.assignedVehicleId) {
-        TrackingSocket.subscribeVehicle(data.assignedVehicleId);
-      }
+      setShipment((prev: any) => {
+        if (!prev) return data;
+        return { ...prev, ...data };
+      });
       if (data.assignedDriver?.currentLatitude) {
         setVehicleLatLon([data.assignedDriver.currentLatitude, data.assignedDriver.currentLongitude]);
       }
@@ -142,6 +165,8 @@ export const TrackingMap: React.FC<TrackingMapProps> = ({
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
 
+        <MapClickHandler />
+
         {/* Planned Route path line */}
         {routeLine.length > 0 && (
           <Polyline positions={routeLine} color="#64748b" dashArray="5, 10" weight={3} />
@@ -171,7 +196,7 @@ export const TrackingMap: React.FC<TrackingMapProps> = ({
             <Popup>
               <strong>Customer Endpoint</strong>
               <br />
-              {shipment.destinationCustomer.name}
+              {shipment.destinationCustomer.user?.fullName || 'Customer'}
               <br />
               {shipment.destinationCustomer.address}
             </Popup>
@@ -187,6 +212,12 @@ export const TrackingMap: React.FC<TrackingMapProps> = ({
               Status: {shipment?.status || 'Active'}
               <br />
               ETA: {shipment?.eta ? new Date(shipment.eta).toLocaleTimeString() : 'N/A'}
+              {shipment?.progress !== undefined && (
+                <>
+                  <br />
+                  Progress: {shipment.progress}%
+                </>
+              )}
             </Popup>
           </Marker>
         )}

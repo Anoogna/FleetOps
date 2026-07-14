@@ -63,7 +63,6 @@ router.post('/register', async (req, res) => {
           data: {
             userId: user.id,
             licenseNumber,
-            phone,
             status: 'AVAILABLE',
             currentLatitude: 19.076, // Default near Mumbai warehouse
             currentLongitude: 72.8479,
@@ -74,25 +73,9 @@ router.post('/register', async (req, res) => {
           throw new Error('Customer address and coordinates are required');
         }
         
-        // Find default organization or create one
-        let org = await tx.organization.findFirst({ where: { type: 'LOGISTICS' } });
-        if (!org) {
-          org = await tx.organization.create({
-            data: {
-              name: 'FleetOps Logistics',
-              type: 'LOGISTICS',
-              contactEmail: 'ops@fleetops.com',
-            },
-          });
-        }
-
         await tx.customer.create({
           data: {
             userId: user.id,
-            organizationId: org.id,
-            name: fullName,
-            email,
-            phone,
             address,
             city,
             state,
@@ -102,17 +85,14 @@ router.post('/register', async (req, res) => {
           },
         });
       } else if (role === UserRole.WAREHOUSE_MANAGER) {
-        // Assign to first available warehouse
+        // Assign to first available warehouse directly on user record
         const warehouse = await tx.warehouse.findFirst();
         if (!warehouse) {
           throw new Error('No warehouse available in database to assign manager');
         }
-        await tx.warehouseStaff.create({
-          data: {
-            userId: user.id,
-            warehouseId: warehouse.id,
-            staffRole: 'MANAGER',
-          },
+        await tx.user.update({
+          where: { id: user.id },
+          data: { warehouseId: warehouse.id },
         });
       }
 
@@ -156,7 +136,6 @@ router.post('/login', async (req, res) => {
 
     const isMatch = await bcrypt.compare(password, user.passwordHash);
     if (!isMatch) {
-      // Allow fallback if password matches hashed_password exactly (for seed file standard values before hash)
       if (user.passwordHash !== password) {
         return res.status(401).json({ error: 'Invalid email or password' });
       }
@@ -192,25 +171,16 @@ router.get('/me', authenticateToken, async (req, res) => {
       where: { id: req.user.id },
       include: {
         driver: true,
-        warehouseStaff: { include: { warehouse: true } },
+        warehouse: true,
         customer: true,
       },
     });
 
     if (!user) return res.status(404).json({ error: 'User not found' });
 
-    res.json({
-      id: user.id,
-      email: user.email,
-      fullName: user.fullName,
-      role: user.role,
-      phone: user.phone,
-      driver: user.driver,
-      warehouseStaff: user.warehouseStaff,
-      customer: user.customer,
-    });
+    res.json(user);
   } catch (error) {
-    res.status(400).json({ error: (error as Error).message });
+    res.status(500).json({ error: (error as Error).message });
   }
 });
 

@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { shipmentAPI } from '../services/api';
 import { useAuthStore } from '../services/authStore';
 import { TrackingMap } from '../components/TrackingMap';
+import { NotificationCenter } from '../components/NotificationCenter';
+import { TrackingSocket } from '../services/socket';
 
 export const CustomerDashboard: React.FC = () => {
   const { logout, user } = useAuthStore();
@@ -59,12 +61,43 @@ export const CustomerDashboard: React.FC = () => {
   useEffect(() => {
     fetchCustomerShipments();
     fetchWarehouses();
+
+    const socket = TrackingSocket.connect();
+    const handleListUpdate = () => {
+      console.log('[Customer] Socket list update received, fetching shipments');
+      fetchCustomerShipments();
+    };
+
+    socket.on('shipment:list:update', handleListUpdate);
+
+    return () => {
+      socket.off('shipment:list:update', handleListUpdate);
+    };
   }, [user]);
 
   useEffect(() => {
     fetchShipmentDetails();
-    const interval = setInterval(fetchShipmentDetails, 5000);
-    return () => clearInterval(interval);
+
+    if (!selectedShipmentId) return;
+
+    TrackingSocket.subscribeShipment(selectedShipmentId);
+    const socket = TrackingSocket.connect();
+
+    const handleUpdate = (data: any) => {
+      if (data.id === selectedShipmentId || data.shipmentId === selectedShipmentId) {
+        console.log('[Customer] Shipment update received, refetching details');
+        fetchShipmentDetails();
+        fetchCustomerShipments();
+      }
+    };
+
+    socket.on('shipment:updated', handleUpdate);
+    socket.on('eta:updated', handleUpdate);
+
+    return () => {
+      socket.off('shipment:updated', handleUpdate);
+      socket.off('eta:updated', handleUpdate);
+    };
   }, [selectedShipmentId]);
 
   const handleRequestShipment = async (e: React.FormEvent) => {
@@ -81,6 +114,19 @@ export const CustomerDashboard: React.FC = () => {
       setSelectedShipmentId(res.data.id);
     } catch (err: any) {
       setFormError(err.response?.data?.error || 'Failed to create shipment request');
+    }
+  };
+
+  const getStatusBadgeClass = (status: string) => {
+    switch (status) {
+      case 'PENDING': return 'badge badge-pending';
+      case 'ASSIGNED': return 'badge badge-assigned';
+      case 'AT_WAREHOUSE': return 'badge badge-warehouse';
+      case 'IN_TRANSIT': return 'badge badge-transit';
+      case 'ARRIVING': return 'badge badge-arriving';
+      case 'DELIVERED': return 'badge badge-delivered';
+      case 'DELAYED': return 'badge badge-delayed';
+      default: return 'badge';
     }
   };
 
@@ -107,6 +153,7 @@ export const CustomerDashboard: React.FC = () => {
         </div>
         <div className="user-badge">
           <span>Recipient: <strong>{user?.fullName}</strong></span>
+          <NotificationCenter />
           <button className="btn btn-secondary btn-sm" onClick={logout}>Sign Out</button>
         </div>
       </header>
@@ -232,7 +279,7 @@ export const CustomerDashboard: React.FC = () => {
                 <div style={{ padding: '16px', borderBottom: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <h2>Live Package Tracker Map</h2>
                   <div>
-                    Status: <span className="badge badge-transit" style={{ marginRight: '12px' }}>{shipmentDetails.status}</span>
+                    Status: <span className={getStatusBadgeClass(shipmentDetails.status)} style={{ marginRight: '12px' }}>{shipmentDetails.status}</span>
                     ETA: <strong style={{ color: 'var(--primary)' }}>{shipmentDetails.eta ? new Date(shipmentDetails.eta).toLocaleTimeString() : 'N/A'}</strong>
                   </div>
                 </div>

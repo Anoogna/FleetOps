@@ -1,0 +1,118 @@
+<mxfile host="Electron" modified="2026-07-13T00:00:00.000Z" agent="5.0" version="20.0.0" type="device">
+  <diagram id="FleetOps-Architecture" name="FleetOps Overall Architecture">
+    <mxGraphModel dx="1200" dy="1000" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1100" pageHeight="1000" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        
+        <!-- Background Swimlanes / Groups -->
+        <mxCell id="client_box" value="&lt;b&gt;CLIENT LAYER (Browser App)&lt;/b&gt;" style="swimlane;fontStyle=1;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=30;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;html=1;fillColor=#E0F2F1;strokeColor=#009688;fontColor=#004D40;strokeWidth=2;" vertex="1" parent="1">
+          <mxGeometry x="50" y="40" width="720" height="160" as="geometry" />
+        </mxCell>
+        <mxCell id="gateway_box" value="&lt;b&gt;EDGE LAYER (Reverse Proxy)&lt;/b&gt;" style="swimlane;fontStyle=1;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=30;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;html=1;fillColor=#FFF8E1;strokeColor=#FFB300;fontColor=#5D4037;strokeWidth=2;" vertex="1" parent="1">
+          <mxGeometry x="50" y="240" width="720" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="backend_box" value="&lt;b&gt;APPLICATION BACKEND LAYER (NodeJS / Express)&lt;/b&gt;" style="swimlane;fontStyle=1;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=30;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;html=1;fillColor=#E3F2FD;strokeColor=#2196F3;fontColor=#0D47A1;strokeWidth=2;" vertex="1" parent="1">
+          <mxGeometry x="50" y="380" width="720" height="280" as="geometry" />
+        </mxCell>
+        <mxCell id="db_box" value="&lt;b&gt;DATABASE &amp;amp; DATA-STORE LAYER&lt;/b&gt;" style="swimlane;fontStyle=1;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=30;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;html=1;fillColor=#EDE7F6;strokeColor=#673AB7;fontColor=#311B92;strokeWidth=2;" vertex="1" parent="1">
+          <mxGeometry x="50" y="700" width="720" height="140" as="geometry" />
+        </mxCell>
+
+        <!-- Client Layer Nodes -->
+        <mxCell id="client_react" value="&lt;b&gt;React Dashboard SPA&lt;/b&gt;&lt;br/&gt;• Shipments List&lt;br/&gt;• Leaflet Live Map&lt;br/&gt;• Auth state &amp;amp; context" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E0F2F1;strokeColor=#009688;fontColor=#004D40;align=left;spacingLeft=10;" vertex="1" parent="1">
+          <mxGeometry x="70" y="90" width="200" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="client_hooks" value="&lt;b&gt;React Tracking Hooks&lt;/b&gt;&lt;br/&gt;• useShipments (REST/Poll)&lt;br/&gt;• useTracking (WS Listener)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E0F2F1;strokeColor=#009688;fontColor=#004D40;align=left;spacingLeft=10;" vertex="1" parent="1">
+          <mxGeometry x="295" y="90" width="220" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="client_socket" value="&lt;b&gt;Socket.IO Client&lt;/b&gt;&lt;br/&gt;• Connection management&lt;br/&gt;• Room subscription listener" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E0F2F1;strokeColor=#009688;fontColor=#004D40;align=left;spacingLeft=10;" vertex="1" parent="1">
+          <mxGeometry x="540" y="90" width="210" height="80" as="geometry" />
+        </mxCell>
+
+        <!-- Edge Layer Nodes -->
+        <mxCell id="gateway_nginx" value="&lt;b&gt;Nginx Load Balancer&lt;/b&gt;&lt;br/&gt;• TLS/SSL Termination &amp;amp; HTTPS enforcement&lt;br/&gt;• CORS Origin Headers &amp;amp; Basic Rate Limiting&lt;br/&gt;• Sticky Sessions (Route WebSocket clients to persistent pods)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFF8E1;strokeColor=#FFB300;fontColor=#5D4037;align=left;spacingLeft=10;" vertex="1" parent="1">
+          <mxGeometry x="70" y="280" width="680" height="50" as="geometry" />
+        </mxCell>
+
+        <!-- Backend Layer Nodes -->
+        <mxCell id="backend_api" value="&lt;b&gt;Express.js API Server&lt;/b&gt;&lt;br/&gt;• JWT Authentication Middleware&lt;br/&gt;• REST Routes:&lt;br/&gt;  - &lt;i&gt;/shipments&lt;/i&gt; (CRUD)&lt;br/&gt;  - &lt;i&gt;/tracking&lt;/i&gt; (latest GPS)&lt;br/&gt;  - &lt;i&gt;/drivers&lt;/i&gt; &amp;amp; &lt;i&gt;/vehicles&lt;/i&gt;&lt;br/&gt;  - &lt;i&gt;/auth&lt;/i&gt; (login, register)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E3F2FD;strokeColor=#2196F3;fontColor=#0D47A1;align=left;spacingLeft=8;verticalAlign=top;spacingTop=6;" vertex="1" parent="1">
+          <mxGeometry x="70" y="430" width="210" height="200" as="geometry" />
+        </mxCell>
+        <mxCell id="backend_socket" value="&lt;b&gt;Socket.IO Gateway&lt;/b&gt;&lt;br/&gt;• Namespace: &lt;i&gt;/tracking&lt;/i&gt;&lt;br/&gt;• Rooms:&lt;br/&gt;  - &lt;i&gt;shipment:{id}&lt;/i&gt; (realtime updates)&lt;br/&gt;  - &lt;i&gt;user:{id}&lt;/i&gt; (in-app alerts)&lt;br/&gt;• Event broadcasting: location updates, status updates, ETAs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E3F2FD;strokeColor=#2196F3;fontColor=#0D47A1;align=left;spacingLeft=8;verticalAlign=top;spacingTop=6;" vertex="1" parent="1">
+          <mxGeometry x="300" y="430" width="210" height="200" as="geometry" />
+        </mxCell>
+        <mxCell id="backend_workers" value="&lt;b&gt;Simulation &amp;amp; Workers&lt;/b&gt;&lt;br/&gt;• &lt;b&gt;SimulationEngine&lt;/b&gt; (ticks 5s):&lt;br/&gt;  - Interpolates vehicle GPS&lt;br/&gt;  - Detects geofence events&lt;br/&gt;  - Advances shipment status&lt;br/&gt;• &lt;b&gt;DispatchService&lt;/b&gt; (Haversine auto-assignment)&lt;br/&gt;• &lt;b&gt;NotificationRouter&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E8F5E9;strokeColor=#4CAF50;fontColor=#1B5E20;align=left;spacingLeft=8;verticalAlign=top;spacingTop=6;strokeWidth=2;" vertex="1" parent="1">
+          <mxGeometry x="530" y="430" width="220" height="200" as="geometry" />
+        </mxCell>
+
+        <!-- Database Layer Nodes -->
+        <mxCell id="db_pg" value="&lt;b&gt;PostgreSQL Database&lt;/b&gt;&lt;br/&gt;(Prisma Client)&lt;br/&gt;• Shipments &amp;amp; Drivers&lt;br/&gt;• Orders &amp;amp; Inventory&lt;br/&gt;• Vehicles &amp;amp; GPS Logs" style="shape=cylinder;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=15;fillColor=#EDE7F6;strokeColor=#673AB7;fontColor=#311B92;" vertex="1" parent="1">
+          <mxGeometry x="100" y="750" width="180" height="75" as="geometry" />
+        </mxCell>
+        <mxCell id="db_redis" value="&lt;b&gt;Redis Cache &amp;amp; Queue&lt;/b&gt;&lt;br/&gt;• Socket.IO Adapter&lt;br/&gt;• Queue State &amp;amp; Sessions&lt;br/&gt;• Rate limiting storage" style="shape=cylinder;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=15;fillColor=#EDE7F6;strokeColor=#673AB7;fontColor=#311B92;" vertex="1" parent="1">
+          <mxGeometry x="320" y="750" width="180" height="75" as="geometry" />
+        </mxCell>
+        <mxCell id="db_s3" value="&lt;b&gt;AWS S3 Store&lt;/b&gt;&lt;br/&gt;• Raw simulation log archives&lt;br/&gt;• Static assets &amp;amp; backups" style="ellipse;shape=cloud;whiteSpace=wrap;html=1;fillColor=#EDE7F6;strokeColor=#673AB7;fontColor=#311B92;" vertex="1" parent="1">
+          <mxGeometry x="540" y="750" width="180" height="75" as="geometry" />
+        </mxCell>
+
+        <!-- External Services Nodes -->
+        <mxCell id="ext_ors" value="&lt;b&gt;OpenRouteService API&lt;/b&gt;&lt;br/&gt;• Driving route coordinates&lt;br/&gt;• Distance &amp;amp; duration queries" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ECEFF1;strokeColor=#607D8B;fontColor=#263238;align=left;spacingLeft=10;" vertex="1" parent="1">
+          <mxGeometry x="830" y="430" width="200" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="ext_notifications" value="&lt;b&gt;Delivery Provider Gateways&lt;/b&gt;&lt;br/&gt;• Twilio API (SMS delivery)&lt;br/&gt;• SendGrid API (Email delivery)&lt;br/&gt;• Firebase FCM (Push updates)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ECEFF1;strokeColor=#607D8B;fontColor=#263238;align=left;spacingLeft=10;" vertex="1" parent="1">
+          <mxGeometry x="830" y="530" width="200" height="80" as="geometry" />
+        </mxCell>
+
+        <!-- Connections (Edges) -->
+        <mxCell id="e_react_hooks" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#455A64;strokeWidth=1.5;fontSize=10;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="client_react" target="client_hooks">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_hooks_socket" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#455A64;strokeWidth=1.5;fontSize=10;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="client_hooks" target="client_socket">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_client_nginx_http" value="HTTP REST" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#455A64;strokeWidth=1.5;fontSize=10;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.2;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="client_react" target="gateway_nginx">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_client_nginx_ws" value="WebSocket" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#455A64;strokeWidth=1.5;fontSize=10;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.8;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="client_socket" target="gateway_nginx">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_nginx_api" value="Proxy REST" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#455A64;strokeWidth=1.5;fontSize=10;exitX=0.2;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="gateway_nginx" target="backend_api">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_nginx_socket" value="Proxy WebSocket" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#455A64;strokeWidth=1.5;fontSize=10;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="gateway_nginx" target="backend_socket">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_api_pg" value="SQL Read/Write" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#455A64;strokeWidth=1.5;fontSize=10;exitX=0.3;exitY=1;exitDx=0;exitDy=0;entryX=0.3;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="backend_api" target="db_pg">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_api_redis" value="Cache read" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#455A64;strokeWidth=1.5;fontSize=10;exitX=0.7;exitY=1;exitDx=0;exitDy=0;entryX=0.2;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="backend_api" target="db_redis">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_socket_redis" value="Redis Adapter" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#455A64;strokeWidth=1.5;fontSize=10;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="backend_socket" target="db_redis">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_worker_pg" value="Write GPS/Status" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#455A64;strokeWidth=1.5;fontSize=10;exitX=0.2;exitY=1;exitDx=0;exitDy=0;entryX=0.8;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="backend_workers" target="db_pg">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_worker_redis" value="Job Queues" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#455A64;strokeWidth=1.5;fontSize=10;exitX=0.6;exitY=1;exitDx=0;exitDy=0;entryX=0.8;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="backend_workers" target="db_redis">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_worker_s3" value="Archive Logs" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#455A64;strokeWidth=1.5;fontSize=10;exitX=0.9;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="backend_workers" target="db_s3">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_worker_socket" value="Emit real-time events" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#455A64;strokeWidth=1.5;fontSize=10;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="backend_workers" target="backend_socket">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_worker_ors" value="Query routes" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#455A64;strokeWidth=1.5;fontSize=10;exitX=1;exitY=0.25;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="backend_workers" target="ext_ors">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_worker_notify" value="Dispatch Alerts" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#455A64;strokeWidth=1.5;fontSize=10;exitX=1;exitY=0.75;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="backend_workers" target="ext_notifications">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
