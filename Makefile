@@ -19,10 +19,8 @@ help:
 	@echo "make logs          - Show container logs"
 
 install:
-	npm install
-	cd backend && npm install && cd ..
-	cd frontend && npm install && cd ..
-
+	cd backend && npm install
+	cd frontend && npm install
 dev:
 	npm run dev
 

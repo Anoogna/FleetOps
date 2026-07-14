@@ -1,89 +1,88 @@
 // backend/src/db/seed.ts
 import { prisma } from '@/db/connection';
+import bcrypt from 'bcryptjs';
 
 async function seed() {
-  console.log('🌱 Seeding database...');
+  console.log('🌱 Seeding database with simplified mock data...');
 
   try {
-    // Clean existing data
+    // Clean existing data in order of dependency
+    await prisma.notification.deleteMany({});
+    await prisma.vehicleLocation.deleteMany({});
+    await prisma.shipmentEvent.deleteMany({});
+    await prisma.shipmentRoute.deleteMany({});
     await prisma.shipment.deleteMany({});
-    await prisma.driver.deleteMany({});
-    await prisma.vehicle.deleteMany({});
-    await prisma.warehouse.deleteMany({});
     await prisma.customer.deleteMany({});
-    await prisma.manufacturer.deleteMany({});
-    await prisma.organization.deleteMany({});
+    await prisma.driver.deleteMany({});
     await prisma.user.deleteMany({});
+    await prisma.warehouse.deleteMany({});
 
-    // Create organization
-    const org = await prisma.organization.create({
-      data: {
-        name: 'FleetOps Logistics',
-        type: 'LOGISTICS',
-        contactEmail: 'ops@fleetops.com',
-        contactPhone: '+91-9999999999',
-      },
-    });
+    // Hash passwords
+    const managerHash = await bcrypt.hash('warehousepassword', 10);
+    const driverHash = await bcrypt.hash('driver1password', 10);
+    const customerHash = await bcrypt.hash('customerpassword', 10);
 
-    // Create admin user
-    const adminUser = await prisma.user.create({
-      data: {
-        email: 'admin@fleetops.com',
-        phone: '+91-9000000001',
-        passwordHash: 'hashed_password',
-        fullName: 'Admin User',
-        role: 'ADMIN',
-      },
-    });
-
-    // Create warehouse
+    // 1. Create Warehouse
     const warehouse = await prisma.warehouse.create({
       data: {
-        organizationId: org.id,
-        name: 'Mumbai Warehouse',
-        address: '123 Warehouse St',
+        name: 'Mumbai Warehouse Hub',
+        address: '123 Logiport Road, Bandra East',
         city: 'Mumbai',
         state: 'Maharashtra',
         country: 'India',
         latitude: 19.076,
         longitude: 72.8479,
-        geofenceRadiusM: 500,
       },
     });
 
-    // Create manufacturer
-    const manufacturer = await prisma.manufacturer.create({
+    // 2. Create Warehouse Manager User
+    const managerUser = await prisma.user.create({
       data: {
-        organizationId: org.id,
-        code: 'MFG001',
-        name: 'Sample Manufacturer',
-      },
-    });
-
-    // Create inventory items
-    const inventory1 = await prisma.inventoryItem.create({
-      data: {
-        manufacturerId: manufacturer.id,
+        email: 'warehouse@fleetops.com',
+        phone: '+91-9000000002',
+        passwordHash: managerHash,
+        fullName: 'Mumbai Warehouse Manager',
+        role: 'WAREHOUSE_MANAGER',
         warehouseId: warehouse.id,
-        sku: 'SKU001',
-        name: 'Electronic Device',
-        description: 'High-value electronic item',
-        quantityAvailable: 100,
-        unitOfMeasure: 'UNIT',
-        latitude: 19.076,
-        longitude: 72.8479,
-        status: 'AVAILABLE',
       },
     });
 
-    // Create customers
-    const customer1 = await prisma.customer.create({
+    // 3. Create Driver User & Relation
+    const driverUser = await prisma.user.create({
       data: {
-        organizationId: org.id,
-        name: 'John Doe',
-        email: 'john@example.com',
+        email: 'driver1@fleetops.com',
+        phone: '+91-8111111111',
+        passwordHash: driverHash,
+        fullName: 'Rajesh Kumar (Driver 1)',
+        role: 'DRIVER',
+      },
+    });
+
+    const driver = await prisma.driver.create({
+      data: {
+        userId: driverUser.id,
+        licenseNumber: 'DL-MH01-202300456',
+        status: 'AVAILABLE',
+        currentLatitude: 19.076,
+        currentLongitude: 72.8479,
+      },
+    });
+
+    // 4. Create Customer User & Relation
+    const customerUser = await prisma.user.create({
+      data: {
+        email: 'customer1@fleetops.com',
         phone: '+91-9111111111',
-        address: '456 Customer St',
+        passwordHash: customerHash,
+        fullName: 'John Doe (Customer)',
+        role: 'CUSTOMER',
+      },
+    });
+
+    const customer = await prisma.customer.create({
+      data: {
+        userId: customerUser.id,
+        address: '456 Tech Park, MG Road',
         city: 'Bangalore',
         state: 'Karnataka',
         country: 'India',
@@ -92,176 +91,59 @@ async function seed() {
       },
     });
 
-    const customer2 = await prisma.customer.create({
+    // 5. Create Initial Shipment (Pending)
+    const shipment = await prisma.shipment.create({
       data: {
-        organizationId: org.id,
-        name: 'Jane Smith',
-        email: 'jane@example.com',
-        phone: '+91-9222222222',
-        address: '789 Client Ave',
-        city: 'Hyderabad',
-        state: 'Telangana',
-        country: 'India',
-        latitude: 17.3850,
-        longitude: 78.4867,
-      },
-    });
-
-    // Create drivers
-    const driverUser1 = await prisma.user.create({
-      data: {
-        email: 'driver1@fleetops.com',
-        phone: '+91-8111111111',
-        passwordHash: 'hashed_password',
-        fullName: 'Driver One',
-        role: 'DRIVER',
-      },
-    });
-
-    const driver1 = await prisma.driver.create({
-      data: {
-        userId: driverUser1.id,
-        licenseNumber: 'DL001',
-        phone: '+91-8111111111',
-        status: 'AVAILABLE',
-        currentLatitude: 19.076,
-        currentLongitude: 72.8479,
-      },
-    });
-
-    const driverUser2 = await prisma.user.create({
-      data: {
-        email: 'driver2@fleetops.com',
-        phone: '+91-8222222222',
-        passwordHash: 'hashed_password',
-        fullName: 'Driver Two',
-        role: 'DRIVER',
-      },
-    });
-
-    const driver2 = await prisma.driver.create({
-      data: {
-        userId: driverUser2.id,
-        licenseNumber: 'DL002',
-        phone: '+91-8222222222',
-        status: 'AVAILABLE',
-        currentLatitude: 19.076,
-        currentLongitude: 72.8479,
-      },
-    });
-
-    // Create vehicles
-    const vehicle1 = await prisma.vehicle.create({
-      data: {
-        vehicleNumber: 'MH01AB1234',
-        registrationNumber: 'MH01AB1234',
-        type: 'TRUCK',
-        capacityWeight: 5000,
-        capacityVolume: 20,
-        status: 'AVAILABLE',
-        currentLatitude: 19.076,
-        currentLongitude: 72.8479,
-      },
-    });
-
-    const vehicle2 = await prisma.vehicle.create({
-      data: {
-        vehicleNumber: 'MH01CD5678',
-        registrationNumber: 'MH01CD5678',
-        type: 'VAN',
-        capacityWeight: 2000,
-        capacityVolume: 8,
-        status: 'AVAILABLE',
-        currentLatitude: 19.076,
-        currentLongitude: 72.8479,
-      },
-    });
-
-    // Create order and shipment
-    const order = await prisma.order.create({
-      data: {
-        orderNumber: 'ORD001',
-        manufacturerId: manufacturer.id,
-        customerId: customer1.id,
-        status: 'PENDING',
-        priority: 'HIGH',
-        requestedDeliveryDate: new Date(Date.now() + 2 * 24 * 60 * 60 * 1000),
-        createdBy: adminUser.id,
-      },
-    });
-
-    await prisma.orderItem.create({
-      data: {
-        orderId: order.id,
-        inventoryItemId: inventory1.id,
-        quantity: 5,
-        unitPrice: 1000,
-      },
-    });
-
-    const shipment1 = await prisma.shipment.create({
-      data: {
-        shipmentNumber: 'SHP001',
-        orderId: order.id,
+        shipmentNumber: 'SHP-SEEDED-01',
         originWarehouseId: warehouse.id,
-        destinationCustomerId: customer1.id,
+        destinationCustomerId: customer.id,
         status: 'PENDING',
-        dispatchType: 'AUTO',
         priority: 'HIGH',
-        plannedDeliveryTime: new Date(Date.now() + 2 * 24 * 60 * 60 * 1000),
-        createdBy: adminUser.id,
+        createdBy: customerUser.id,
       },
     });
 
-    await prisma.shipmentItem.create({
-      data: {
-        shipmentId: shipment1.id,
-        inventoryItemId: inventory1.id,
-        quantity: 5,
-      },
-    });
+    // 6. Create Curved Highway Route Geometry between Mumbai & Bangalore
+    const routeCoords: [number, number][] = [
+      [72.8479, 19.076],     // Mumbai
+      [73.8567, 18.5204],    // Pune
+      [74.1240, 16.8302],    // Kolhapur
+      [74.4977, 15.8497],    // Belagavi
+      [75.0078, 15.3647],    // Hubballi
+      [75.9218, 14.4644],    // Davanagere
+      [76.3980, 13.3392],    // Tumakuru
+      [77.5946, 12.9716]     // Bangalore
+    ];
 
-    // Create route for shipment
     await prisma.shipmentRoute.create({
       data: {
-        shipmentId: shipment1.id,
-        routeProvider: 'OPENROUTESERVICE',
+        shipmentId: shipment.id,
+        routeProvider: 'MOCK',
         routeGeometry: {
           type: 'LineString',
-          coordinates: [
-            [72.8479, 19.076],
-            [77.5946, 12.9716],
-          ],
+          coordinates: routeCoords,
         },
-        distanceKm: 840,
-        durationMinutes: 840,
+        distanceKm: 980.5,
+        durationMinutes: 980,
       },
     });
 
-    // Create geofence for warehouse
-    const geofence = await prisma.geofence.create({
+    // 7. Create Geofence event (first milestone log)
+    await prisma.shipmentEvent.create({
       data: {
-        entityType: 'WAREHOUSE',
-        entityId: warehouse.id,
-        name: 'Mumbai Warehouse Gate',
-        centerLatitude: 19.076,
-        centerLongitude: 72.8479,
-        radiusMeters: 500,
-        geofenceType: 'ENTRY',
+        shipmentId: shipment.id,
+        eventType: 'PENDING',
+        eventSource: 'SYSTEM',
+        occurredAt: new Date(),
       },
     });
 
-    console.log('✅ Database seeded successfully!');
+    console.log('✅ Database seeded successfully with simplified mock data!');
     console.log(`
-    Sample Data Created:
-    - Organization: FleetOps Logistics
-    - Warehouse: Mumbai (19.076, 72.8479)
-    - Customers: John Doe (Bangalore), Jane Smith (Hyderabad)
-    - Drivers: Driver One, Driver Two
-    - Vehicles: 1 Truck, 1 Van
-    - Shipment: SHP001 (PENDING - ready to dispatch)
-    
-    Try creating a shipment or dispatching SHP001!
+    Credentials for login:
+    - Warehouse Manager: warehouse@fleetops.com / warehousepassword
+    - Driver 1: driver1@fleetops.com / driver1password
+    - Customer 1: customer1@fleetops.com / customerpassword
     `);
   } catch (error) {
     console.error('❌ Seeding failed:', error);
