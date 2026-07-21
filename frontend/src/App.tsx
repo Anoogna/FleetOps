@@ -7,6 +7,7 @@ import { WarehouseDashboard } from './pages/WarehouseDashboard';
 import { DriverDashboard } from './pages/DriverDashboard';
 import { CustomerDashboard } from './pages/CustomerDashboard';
 import { HomePage } from './pages/HomePage';
+import { AIVoiceAssistant } from './components/AIVoiceAssistant';
 
 // Guard component for authentication
 const ProtectedRoute: React.FC<{ children: React.ReactNode; allowedRole?: string }> = ({
@@ -81,6 +82,7 @@ function App() {
           <Route path="/" element={<HomePage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        <AIVoiceAssistant />
       </div>
     </BrowserRouter>
   );

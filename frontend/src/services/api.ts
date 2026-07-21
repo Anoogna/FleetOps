@@ -43,6 +43,7 @@ export const authAPI = {
 export const shipmentAPI = {
   create: (data: any) => apiClient.post('/shipments', data),
   update: (id: string, data: any) => apiClient.patch(`/shipments/${id}`, data),
+  delete: (id: string) => apiClient.delete(`/shipments/${id}`),
   list: (filters?: any) => apiClient.get('/shipments', { params: filters }),
   getById: (id: string) => apiClient.get(`/shipments/${id}`),
   updateStatus: (id: string, status: string) =>

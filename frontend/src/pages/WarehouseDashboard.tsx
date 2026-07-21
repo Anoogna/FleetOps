@@ -82,9 +82,11 @@ export const WarehouseDashboard: React.FC = () => {
     };
 
     socket.on('shipment:list:update', handleUpdate);
+    window.addEventListener('fleetops:shipment-updated', handleUpdate);
 
     return () => {
       socket.off('shipment:list:update', handleUpdate);
+      window.removeEventListener('fleetops:shipment-updated', handleUpdate);
     };
   }, []);
 
@@ -185,6 +187,7 @@ export const WarehouseDashboard: React.FC = () => {
       });
       alert('Shipment created successfully!');
       setIsCreateModalOpen(false);
+      window.dispatchEvent(new CustomEvent('fleetops:shipment-updated'));
       fetchShipments();
     } catch (err: any) {
       alert(err.response?.data?.error || 'Failed to create shipment');
@@ -229,6 +232,21 @@ export const WarehouseDashboard: React.FC = () => {
       priority: s.priority
     });
     setIsEditModalOpen(true);
+  };
+
+  const handleDeleteShipment = async (shipmentId: string, shipmentNumber: string) => {
+    if (!window.confirm(`Are you sure you want to delete shipment ${shipmentNumber}?`)) return;
+    try {
+      await shipmentAPI.delete(shipmentId);
+      alert(`Shipment ${shipmentNumber} deleted successfully.`);
+      window.dispatchEvent(new CustomEvent('fleetops:shipment-updated'));
+      if (selectedShipmentId === shipmentId) {
+        setSelectedShipmentId(null);
+      }
+      fetchShipments();
+    } catch (err: any) {
+      alert(err.response?.data?.error || 'Failed to delete shipment');
+    }
   };
 
   const handleAssignDriver = async (shipmentId: string, driverId: string) => {
@@ -376,7 +394,19 @@ export const WarehouseDashboard: React.FC = () => {
                   }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-                    <span style={{ fontWeight: '700', fontSize: '13px' }}>{s.shipmentNumber}</span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <span style={{ fontWeight: '700', fontSize: '13px' }}>{s.shipmentNumber}</span>
+                      <button
+                        title="Delete shipment"
+                        style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '12px', opacity: 0.7 }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleDeleteShipment(s.id, s.shipmentNumber);
+                        }}
+                      >
+                        🗑️
+                      </button>
+                    </div>
                     <span className={getStatusBadgeClass(s.status)}>{s.status}</span>
                   </div>
                   <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
@@ -459,9 +489,18 @@ export const WarehouseDashboard: React.FC = () => {
                     <div>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <h3>Customer endpoint details</h3>
-                        {s.status === 'PENDING' && (
-                          <button className="btn btn-secondary btn-sm" style={{ padding: '2px 8px', fontSize: '10px' }} onClick={openEditModal}>Edit</button>
-                        )}
+                        <div style={{ display: 'flex', gap: '4px' }}>
+                          {s.status === 'PENDING' && (
+                            <button className="btn btn-secondary btn-sm" style={{ padding: '2px 8px', fontSize: '10px' }} onClick={openEditModal}>Edit</button>
+                          )}
+                          <button
+                            className="btn btn-secondary btn-sm"
+                            style={{ padding: '2px 8px', fontSize: '10px', backgroundColor: 'var(--danger-light)', color: 'var(--danger)', border: '1px solid rgba(239,68,68,0.3)' }}
+                            onClick={() => handleDeleteShipment(s.id, s.shipmentNumber)}
+                          >
+                            Delete 🗑️
+                          </button>
+                        </div>
                       </div>
                       <p style={{ marginTop: '8px' }}><strong>{s.destinationCustomer?.user?.fullName || 'Loading...'}</strong></p>
                       <p style={{ fontSize: '13px' }}>{s.destinationCustomer?.address}, {s.destinationCustomer?.city}</p>

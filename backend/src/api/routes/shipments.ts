@@ -707,4 +707,31 @@ router.post('/meta/create-dummy-drivers', async (req, res) => {
   }
 });
 
+/**
+ * DELETE /api/v1/shipments/:id
+ * Delete shipment (Warehouse Manager permission required)
+ */
+router.delete('/:id', async (req, res) => {
+  try {
+    if (req.user?.role !== 'WAREHOUSE_MANAGER') {
+      return res.status(403).json({ error: 'Permission denied: Only Warehouse Managers can delete shipments' });
+    }
+
+    const { id } = req.params;
+
+    const existing = await prisma.shipment.findUnique({ where: { id } });
+    if (!existing) {
+      return res.status(404).json({ error: 'Shipment not found' });
+    }
+
+    await prisma.shipment.delete({ where: { id } });
+
+    SocketService.broadcastShipmentListUpdate();
+
+    res.json({ message: `Shipment ${existing.shipmentNumber} deleted successfully`, id });
+  } catch (error) {
+    res.status(400).json({ error: (error as Error).message });
+  }
+});
+
 export default router;

@@ -69,9 +69,11 @@ export const CustomerDashboard: React.FC = () => {
     };
 
     socket.on('shipment:list:update', handleListUpdate);
+    window.addEventListener('fleetops:shipment-updated', handleListUpdate);
 
     return () => {
       socket.off('shipment:list:update', handleListUpdate);
+      window.removeEventListener('fleetops:shipment-updated', handleListUpdate);
     };
   }, [user]);
 
@@ -110,6 +112,7 @@ export const CustomerDashboard: React.FC = () => {
         priority,
       });
       setFormSuccess(`Order created: ${res.data.shipmentNumber}`);
+      window.dispatchEvent(new CustomEvent('fleetops:shipment-updated'));
       await fetchCustomerShipments();
       setSelectedShipmentId(res.data.id);
     } catch (err: any) {

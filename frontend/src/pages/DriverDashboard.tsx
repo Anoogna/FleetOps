@@ -52,6 +52,7 @@ export const DriverDashboard: React.FC = () => {
 
     socket.on('shipment:list:update', handleUpdate);
     socket.on('notification', handleUpdate);
+    window.addEventListener('fleetops:shipment-updated', handleUpdate);
 
     if (assignedShipment) {
       TrackingSocket.subscribeShipment(assignedShipment.id);
@@ -62,6 +63,7 @@ export const DriverDashboard: React.FC = () => {
     return () => {
       socket.off('shipment:list:update', handleUpdate);
       socket.off('notification', handleUpdate);
+      window.removeEventListener('fleetops:shipment-updated', handleUpdate);
       if (assignedShipment) {
         socket.off('shipment:updated', handleUpdate);
         socket.off('eta:updated', handleUpdate);

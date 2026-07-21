@@ -12,6 +12,7 @@ import trackingRoutes from '@/api/routes/tracking';
 import simulationRoutes from '@/api/routes/simulation';
 import notificationRoutes from '@/api/routes/notifications';
 import driverRoutes from '@/api/routes/drivers';
+import aiRoutes from '@/api/routes/ai';
 import { authenticateToken } from '@/api/middleware/auth';
 import { SimulationEngine } from '@/services/simulation.service';
 import { SocketService } from '@/services/socket.service';
@@ -47,6 +48,7 @@ app.use('/api/v1/tracking', authenticateToken, trackingRoutes);
 app.use('/api/v1/simulation', authenticateToken, simulationRoutes);
 app.use('/api/v1/notifications', authenticateToken, notificationRoutes);
 app.use('/api/v1/drivers', authenticateToken, driverRoutes);
+app.use('/api/v1/ai', authenticateToken, aiRoutes);
 
 // Socket.IO setup
 setupTrackingEvents(io);
