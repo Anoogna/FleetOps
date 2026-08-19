@@ -81,7 +81,19 @@ export const TrackingMap: React.FC<TrackingMapProps> = ({
 
   // Fetch initial shipment details (origin, destination, routes)
   useEffect(() => {
-    if (!shipmentId) return;
+    if (!shipmentId) {
+      setShipment(null);
+      setVehicleLatLon(null);
+      setRouteLine([]);
+      setHistoryTrail([]);
+      return;
+    }
+
+    // Reset states for the new shipment before fetching
+    setShipment(null);
+    setVehicleLatLon(null);
+    setRouteLine([]);
+    setHistoryTrail([]);
 
     const fetchDetails = async () => {
       try {
@@ -103,6 +115,12 @@ export const TrackingMap: React.FC<TrackingMapProps> = ({
             const coords = route.routeGeometry.coordinates.map((pt: number[]) => [pt[1], pt[0]] as [number, number]);
             setRouteLine(coords);
           }
+        }
+
+        // Setup history trail from existing vehicle locations
+        if (res.data.vehicleLocations && Array.isArray(res.data.vehicleLocations)) {
+          const trailCoords = res.data.vehicleLocations.map((loc: any) => [loc.latitude, loc.longitude] as [number, number]);
+          setHistoryTrail(trailCoords);
         }
       } catch (err) {
         console.error('[Map] Failed to fetch shipment details:', err);

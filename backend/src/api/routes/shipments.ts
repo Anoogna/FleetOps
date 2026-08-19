@@ -230,6 +230,7 @@ router.get('/:id', async (req, res) => {
         destinationCustomer: { include: { user: true } },
         originWarehouse: true,
         assignedDriver: { include: { user: true } },
+        vehicleLocations: { orderBy: { recordedAt: 'asc' } },
       },
     });
 
