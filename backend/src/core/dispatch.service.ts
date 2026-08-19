@@ -77,15 +77,29 @@ export class DispatchService {
       },
     });
 
-    // Update driver status
+    // Update driver status and location to origin warehouse
     await prisma.driver.update({
       where: { id: driver.id },
-      data: { status: 'ASSIGNED' },
+      data: {
+        status: 'ASSIGNED',
+        currentLatitude: shipment.originWarehouse.latitude,
+        currentLongitude: shipment.originWarehouse.longitude,
+      },
     });
 
     // Log event
     await ShipmentLifecycle.updateStatus(shipmentId, 'ASSIGNED', {
       driverId: driver.id,
+    });
+
+    // Create initial vehicle location record at the origin warehouse
+    await prisma.vehicleLocation.create({
+      data: {
+        driverId: driver.id,
+        shipmentId: shipmentId,
+        latitude: shipment.originWarehouse.latitude,
+        longitude: shipment.originWarehouse.longitude,
+      },
     });
 
     console.log(
@@ -133,7 +147,21 @@ export class DispatchService {
 
     await prisma.driver.update({
       where: { id: alternativeDriver.id },
-      data: { status: 'ASSIGNED' },
+      data: {
+        status: 'ASSIGNED',
+        currentLatitude: shipment.originWarehouse.latitude,
+        currentLongitude: shipment.originWarehouse.longitude,
+      },
+    });
+
+    // Create initial vehicle location record at the origin warehouse
+    await prisma.vehicleLocation.create({
+      data: {
+        driverId: alternativeDriver.id,
+        shipmentId: shipmentId,
+        latitude: shipment.originWarehouse.latitude,
+        longitude: shipment.originWarehouse.longitude,
+      },
     });
 
     console.log(

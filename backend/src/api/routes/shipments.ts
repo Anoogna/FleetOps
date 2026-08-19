@@ -488,6 +488,7 @@ router.post('/:id/assign-driver', async (req, res) => {
 
     const shipment = await prisma.shipment.findUnique({
       where: { id: req.params.id },
+      include: { originWarehouse: true },
     });
     if (!shipment) {
       return res.status(404).json({ error: 'Shipment not found' });
@@ -501,10 +502,14 @@ router.post('/:id/assign-driver', async (req, res) => {
       return res.status(404).json({ error: 'Driver not found' });
     }
 
-    // Update driver status
+    // Update driver status and location to origin warehouse
     await prisma.driver.update({
       where: { id: driver.id },
-      data: { status: 'ASSIGNED' },
+      data: {
+        status: 'ASSIGNED',
+        currentLatitude: shipment.originWarehouse.latitude,
+        currentLongitude: shipment.originWarehouse.longitude,
+      },
     });
 
     // Call updateStatus to transition shipment status and set assignedDriverId
@@ -514,6 +519,16 @@ router.post('/:id/assign-driver', async (req, res) => {
       { driverId: driver.id, eventSource: 'SYSTEM' },
       { assignedDriverId: driver.id }
     );
+
+    // Create initial vehicle location record at the origin warehouse
+    await prisma.vehicleLocation.create({
+      data: {
+        driverId: driver.id,
+        shipmentId: shipment.id,
+        latitude: shipment.originWarehouse.latitude,
+        longitude: shipment.originWarehouse.longitude,
+      },
+    });
 
     console.log(`[Dispatch] Manually assigned driver ${driver.id} to shipment ${shipment.id}`);
     res.json(updated);
